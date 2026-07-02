@@ -13,6 +13,22 @@ ToolType = Literal["voice", "mcq", "diagram", "coding"]
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
 DimensionName = Literal["thinking", "soft", "work", "digital_ai", "growth"]
 
+DIMENSION_LABELS: dict[str, str] = {
+    "thinking": "Thinking",
+    "soft": "Soft",
+    "work": "Work",
+    "digital_ai": "Digital / AI",
+    "growth": "Growth",
+}
+
+DIMENSION_DESCRIPTIONS: dict[str, str] = {
+    "thinking": "How the candidate reasons through choices",
+    "soft": "How they work with people",
+    "work": "How they execute and deliver",
+    "digital_ai": "How they use their tools",
+    "growth": "How they take feedback and get better",
+}
+
 
 class DimensionSignals(BaseModel):
     """Which of the 5 skill dimensions were engaged by this response."""
