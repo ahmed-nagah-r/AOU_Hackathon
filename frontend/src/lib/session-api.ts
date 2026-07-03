@@ -164,4 +164,14 @@ export function submitResponse(
   );
 }
 
+export interface DimensionInfo {
+  name: string;
+  label: string;
+  description: string;
+}
+
+export function getDimensions(): Promise<DimensionInfo[]> {
+  return request<DimensionInfo[]>("/api/v1/sessions/dimensions", { method: "GET" });
+}
+
 export type { VerificationStatus };

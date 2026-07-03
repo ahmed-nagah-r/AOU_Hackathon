@@ -9,7 +9,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.proctoring import service as proctoring_service
-from app.reports.schemas import DimensionRadarPoint, SessionRadarReport, dimension_label
+from app.reports.schemas import (
+    DimensionRadarPoint,
+    SessionRadarReport,
+    dimension_description,
+    dimension_label,
+)
 from app.sessions.models import MemoryCard, SkillDimensionScore
 from app.shared.schemas.memory import DimensionName
 
@@ -130,6 +135,7 @@ async def build_session_radar_report(
         DimensionRadarPoint(
             name=dim,
             label=dimension_label(dim),
+            description=dimension_description(dim),
             score=aggregated[dim],
         )
         for dim in _ALL_DIMENSIONS

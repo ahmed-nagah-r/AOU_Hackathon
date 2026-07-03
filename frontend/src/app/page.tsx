@@ -1,7 +1,48 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { getDimensions, type DimensionInfo } from "@/lib/session-api";
+
+const DIMENSION_ICONS: Record<string, string> = {
+  thinking: "psychology",
+  soft: "forum",
+  work: "work_history",
+  digital_ai: "computer",
+  growth: "trending_up",
+};
+
+const FALLBACK_DIMENSIONS: DimensionInfo[] = [
+  { name: "thinking", label: "Thinking", description: "How the candidate reasons through choices" },
+  { name: "soft", label: "Soft", description: "How they work with people" },
+  { name: "work", label: "Work", description: "How they execute and deliver" },
+  { name: "digital_ai", label: "Digital / AI", description: "How they use their tools" },
+  { name: "growth", label: "Growth", description: "How they take feedback and get better" },
+];
 
 export default function HomePage() {
+  const [dimensions, setDimensions] = useState<DimensionInfo[]>([]);
+  const [dimensionsLoading, setDimensionsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await getDimensions();
+        if (!cancelled) setDimensions(data);
+      } catch {
+        if (!cancelled) setDimensions(FALLBACK_DIMENSIONS);
+      } finally {
+        if (!cancelled) setDimensionsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <>
       <header className="fixed top-0 z-50 w-full border-b border-border-base bg-surface/80 backdrop-blur-md transition-colors duration-200">
@@ -147,31 +188,16 @@ export default function HomePage() {
             </p>
           </div>
           <div className="hide-scrollbar flex snap-x snap-mandatory gap-sm overflow-x-auto pb-8">
-            <DimensionCard
-              icon="psychology"
-              title="Thinking"
-              description="How the candidate reasons through choices."
-            />
-            <DimensionCard
-              icon="forum"
-              title="Soft"
-              description="How they work with people."
-            />
-            <DimensionCard
-              icon="work_history"
-              title="Work"
-              description="How they execute and deliver."
-            />
-            <DimensionCard
-              icon="computer"
-              title="Digital / AI"
-              description="How they use their tools."
-            />
-            <DimensionCard
-              icon="trending_up"
-              title="Growth"
-              description="How they take feedback and get better."
-            />
+            {dimensionsLoading
+              ? null
+              : dimensions.map((dim) => (
+                  <DimensionCard
+                    key={dim.name}
+                    icon={DIMENSION_ICONS[dim.name] ?? "psychology"}
+                    title={dim.label}
+                    description={dim.description}
+                  />
+                ))}
           </div>
         </section>
 

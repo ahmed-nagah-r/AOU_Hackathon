@@ -75,6 +75,14 @@ class AssessmentIntakeConfig(BaseModel):
     status: str
 
 
+class DimensionInfo(BaseModel):
+    """Public label/description for one platform skill dimension (no auth)."""
+
+    name: str
+    label: str
+    description: str
+
+
 class SessionListItem(BaseModel):
     """One row of an admin's completed-session listing for an assessment.
 
