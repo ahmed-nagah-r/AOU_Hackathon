@@ -31,6 +31,7 @@ class AssessmentUpdate(BaseModel):
     blueprint_json: dict[str, Any] | None = None
     tool_config: dict[str, Any] | None = None
     status: str | None = None
+    cv_required: bool | None = None
 
 
 class AssessmentRead(BaseModel):
