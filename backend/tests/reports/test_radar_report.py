@@ -40,5 +40,5 @@ def test_aggregate_dimension_scores_empty():
 
 
 def test_dimension_labels():
-    assert dimension_label("thinking") == "Reasoning"
-    assert dimension_label("digital_ai") == "Digital & AI"
+    assert dimension_label("thinking") == "Thinking"
+    assert dimension_label("digital_ai") == "Digital / AI"
