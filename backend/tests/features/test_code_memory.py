@@ -170,3 +170,80 @@ async def _run(session_id: str, monkeypatch: pytest.MonkeyPatch) -> None:
         assert detail.efficiency_feedback == "Linear time."
 
         await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_refresh_memory_card_preserves_agent_evidence_summary():
+    session_id = str(uuid.uuid4())
+    try:
+        async with async_session() as db:
+            challenge = CodeChallenge(
+                title="Hello",
+                description="Print hi",
+                starter_code="print('hi')",
+                language="python",
+                time_limit_seconds=20,
+            )
+            db.add(challenge)
+            await db.flush()
+
+            memory_card = MemoryCard(
+                session_id=session_id,
+                tool_type="coding",
+                question_index=0,
+                difficulty="intermediate",
+                evidence_summary="Agent evidence summary",
+                dimension_signals=DimensionSignals(thinking=True).model_dump_json(),
+                passed=True,
+            )
+            db.add(memory_card)
+            await db.flush()
+
+            submission = CodeSubmission(
+                challenge_id=challenge.id or 0,
+                session_id=session_id,
+                submitted_code="print('hi')",
+                status=SubmissionStatus.COMPLETED,
+                score=1.0,
+                passed=True,
+            )
+            db.add(submission)
+            await db.flush()
+
+            detail = CodeMemoryCard(
+                session_id=session_id,
+                question_index=0,
+                submission_id=submission.id or 0,
+                memory_card_id=memory_card.id or 0,
+                sandbox_score=1.0,
+                overall_rubric_score=0.8,
+                test_results="[]",
+                approach_feedback="old",
+                efficiency_feedback="old",
+            )
+            db.add(detail)
+
+            grade = GradeResult(
+                session_id=session_id,
+                tool_type="coding",
+                tool_session_id=submission.id or 0,
+                question_index=0,
+                rubric_scores=_rubric_json(),
+                llm_judge_score=None,
+            )
+            db.add(grade)
+            await db.flush()
+
+            await evaluation.refresh_memory_card_for_grade(
+                db,
+                grade_result_id=grade.id or 0,
+                difficulty="intermediate",
+            )
+            await db.refresh(memory_card)
+
+            assert memory_card.evidence_summary == "Agent evidence summary"
+            assert detail.approach_feedback == "Clear slice."
+
+            await db.rollback()
+    finally:
+        await engine.dispose()

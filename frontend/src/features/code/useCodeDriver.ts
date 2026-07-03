@@ -8,7 +8,7 @@ import {
   type ChallengeRead,
   type DifficultyLevel,
   type SupportedLanguage,
-  createAdaptiveCodeSubmission,
+  createAdaptiveCodeSubmissionAndWait,
   generateCodeChallenge,
   listCodeLanguages,
 } from "@/lib/api";
@@ -161,7 +161,7 @@ export function useCodeDriver({
       };
 
       try {
-        const result = await createAdaptiveCodeSubmission({
+        const result = await createAdaptiveCodeSubmissionAndWait({
           challenge_id: challenge.id,
           session_id: sessionId,
           assessment_id: assessmentId,

@@ -1,9 +1,14 @@
-"""G-Eval metric factories for Masaar grading outputs."""
+"""G-Eval metric factories for Masaar grading outputs.
+
+Live G-Eval tests (``RUN_DEEPEVAL=1``) call ``MasaarLiteLLMJudge``, which uses
+``litellm.completion`` directly and spends real tokens. Prefer a cheap dedicated
+eval model via ``LITELLM_MODEL`` when running the judge suite locally.
+"""
 
 from __future__ import annotations
 
 from deepeval.metrics import GEval
-from deepeval.test_case import SingleTurnParams
+from deepeval.test_case import LLMTestCaseParams
 
 from app.evals.litellm_judge import MasaarLiteLLMJudge, get_masaar_eval_judge
 
@@ -24,8 +29,8 @@ def build_rubric_fairness_metric(
             "empty or vague answers should not receive very high overall scores."
         ),
         evaluation_params=[
-            SingleTurnParams.INPUT,
-            SingleTurnParams.ACTUAL_OUTPUT,
+            LLMTestCaseParams.INPUT,
+            LLMTestCaseParams.ACTUAL_OUTPUT,
         ],
         threshold=threshold,
         model=judge or get_masaar_eval_judge(),
@@ -46,7 +51,7 @@ def build_rubric_coherence_metric(
             "is consistent with the dimension scores. Penalize missing dimensions, "
             "non-numeric scores, or contradictory feedback."
         ),
-        evaluation_params=[SingleTurnParams.ACTUAL_OUTPUT],
+        evaluation_params=[LLMTestCaseParams.ACTUAL_OUTPUT],
         threshold=threshold,
         model=judge or get_masaar_eval_judge(),
     )

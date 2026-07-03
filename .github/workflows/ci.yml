@@ -68,6 +68,9 @@ jobs:
       - name: Run backend tests
         working-directory: backend
         run: pytest tests/ -q --ignore=tests/integration --ignore=tests/evals
+      - name: Run offline eval harness tests
+        working-directory: backend
+        run: pytest tests/test_grading_geval_offline.py tests/test_voice_grading_offline.py -q
 
   frontend:
     runs-on: ubuntu-latest

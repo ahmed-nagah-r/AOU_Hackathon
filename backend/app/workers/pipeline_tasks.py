@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
@@ -28,7 +30,6 @@ from app.workers.celery_app import celery_app
 _logger = get_logger(__name__)
 
 _PIPELINE_TASK_OPTS: dict[str, object] = {
-    "bind": True,
     "autoretry_for": (Exception,),
     "retry_backoff": True,
     "retry_backoff_max": 60,
@@ -36,6 +37,12 @@ _PIPELINE_TASK_OPTS: dict[str, object] = {
     "max_retries": 3,
     "time_limit": 300,
     "soft_time_limit": 270,
+}
+
+_CODE_EXECUTE_TASK_OPTS: dict[str, object] = {
+    **_PIPELINE_TASK_OPTS,
+    "bind": True,
+    "autoretry_for": (ConnectionError, OSError, TimeoutError, asyncio.TimeoutError),
 }
 
 
@@ -158,8 +165,8 @@ def code_llm_grade_upgrade_task(
         raise
 
 
-@celery_app.task(name="pipelines.code.execute_submission", **_PIPELINE_TASK_OPTS)
-def code_execute_submission_task(*, submission_id: int) -> dict[str, str]:
+@celery_app.task(name="pipelines.code.execute_submission", **_CODE_EXECUTE_TASK_OPTS)
+def code_execute_submission_task(self, *, submission_id: int) -> dict[str, str]:
     """Run E2B sandbox execution for a persisted submission on a worker."""
 
     async def _inner() -> dict[str, str]:
@@ -192,11 +199,13 @@ def code_execute_submission_task(*, submission_id: int) -> dict[str, str]:
                     submitted_code=submission.submitted_code,
                 )
             except Exception as exc:
-                await mark_submission_failed(
-                    db,
-                    submission=submission,
-                    error=str(exc),
-                )
+                retries_exhausted = self.request.retries >= self.max_retries
+                if retries_exhausted:
+                    await mark_submission_failed(
+                        db,
+                        submission=submission,
+                        error=str(exc),
+                    )
                 raise
             return {"submission_id": str(submission_id), "status": "completed"}
 

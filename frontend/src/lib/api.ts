@@ -115,6 +115,7 @@ export interface AdaptiveSubmitRequest {
   submitted_code: string;
   question_index: number;
   difficulty: DifficultyLevel;
+  submission_id?: number | null;
 }
 
 export interface AdaptiveSubmitResponse {
@@ -124,6 +125,7 @@ export interface AdaptiveSubmitResponse {
   llm_rubric: LlmRubricSummary | null;
   contract: AdaptiveContract;
   next_challenge: ChallengeRead | null;
+  sandbox_status?: SubmissionStatus | null;
 }
 
 export interface LlmRubricSummary {
@@ -223,6 +225,39 @@ export function createAdaptiveCodeSubmission(
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+/** Dispatch sandbox grading, poll until terminal, then finalize the adaptive loop. */
+export async function createAdaptiveCodeSubmissionAndWait(
+  payload: AdaptiveSubmitRequest,
+  options?: { pollIntervalMs?: number; timeoutMs?: number },
+): Promise<AdaptiveSubmitResponse> {
+  const pollIntervalMs = options?.pollIntervalMs ?? 500;
+  const timeoutMs = options?.timeoutMs ?? 120_000;
+  const started = Date.now();
+
+  let response = await createAdaptiveCodeSubmission(payload);
+  while (response.sandbox_status === "running") {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error("Sandbox execution timed out");
+    }
+    await sleep(pollIntervalMs);
+    const submission = await getCodeSubmission(response.submission_id);
+    if (!TERMINAL_SUBMISSION_STATUSES.has(submission.status)) {
+      continue;
+    }
+    if (submission.status === "failed") {
+      throw new Error(submission.error ?? "Sandbox execution failed");
+    }
+    response = await createAdaptiveCodeSubmission({
+      ...payload,
+      submission_id: response.submission_id,
+    });
+    if (response.sandbox_status !== "running") {
+      return response;
+    }
+  }
+  return response;
 }
 
 export function listCodeLanguages(): Promise<CodeLanguage[]> {

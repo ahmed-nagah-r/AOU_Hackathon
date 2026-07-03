@@ -15,7 +15,7 @@ kernel modules branch on (logging renderer, checkpointer fallback, etc.).
 from functools import lru_cache
 from typing import Final
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #: Recognised deployment environments.
@@ -162,6 +162,15 @@ class Settings(BaseSettings):
             allowed = ", ".join(sorted(_ALLOWED_ENVIRONMENTS))
             raise ValueError(f"ENVIRONMENT must be one of: {allowed}.")
         return value
+
+    @model_validator(mode="after")
+    def _validate_production_sandbox(self) -> "Settings":
+        """Require E2B credentials in production so sandbox runs fail fast."""
+        if self.is_production and not self.E2B_API_KEY.get_secret_value().strip():
+            raise ValueError(
+                "E2B_API_KEY must be set when ENVIRONMENT is production."
+            )
+        return self
 
     @property
     def is_development(self) -> bool:
