@@ -249,7 +249,7 @@ from app.proctoring.deps import require_active_proctored_session
 - **Integrity panel:** `GET /api/v1/admin/sessions/{session_id}/integrity-summary` (admin JWT)
 - **Frontend helper:** `getSessionIntegritySummary(sessionId)` in `frontend/src/lib/admin-api.ts`
 - **Chat proctoring:** wrap tools in `SessionProctoringShell` with `manageLifecycle={false}`; session completes only via explicit complete page
-- **Post-completion pipeline:** `complete_session` enqueues Celery `reports.build_session_radar` → `reports.email_session_report` (requires `SMTP_*` env)
+- **Post-completion pipeline:** `complete_session` enqueues Celery `reports.build_session_radar` → `reports.email_session_report` (requires `RESEND_*` env)
 
 ### LLM judge (stretch)
 
@@ -260,9 +260,7 @@ from app.proctoring.deps import require_active_proctored_session
 
 | Variable | Purpose |
 | -------- | ------- |
-| `SMTP_HOST` | Mail server |
-| `SMTP_PORT` | Default 587 |
-| `SMTP_USER` / `SMTP_PASSWORD` | Auth |
-| `SMTP_FROM` | From address |
+| `RESEND_API_KEY` | Resend API key for transactional email |
+| `RESEND_FROM` | From address (e.g. `reports@yourdomain.com`) |
 | `ADMIN_REPORT_EMAIL` | Admin copy on completion |
 
