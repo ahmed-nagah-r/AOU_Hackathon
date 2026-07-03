@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.base_tool import BaseTool
 from app.core.database import Base, async_session, engine
-from app.core.deps import get_db
+from app.core.deps import get_current_admin, get_db
 from app.features.mcq.api import router as mcq_router
 from app.features.mcq.evaluation import evaluate_mcq_answer
 from app.features.mcq.loop import run_mcq_loop
@@ -197,17 +197,22 @@ def test_submit_answer_round_trip():
     """Create a question over HTTP then submit, asserting no grading leak."""
     asyncio.run(reset_mcq_tables())
 
+    from app.proctoring.deps import require_active_proctored_session
+
     app = FastAPI()
     app.include_router(mcq_router)
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_admin] = lambda: {"sub": "admin"}
 
-    with (
-        patch(
-            "app.proctoring.enforcement.ensure_tool_session_allowed",
-            new=AsyncMock(return_value=None),
-        ),
-        TestClient(app) as client,
-    ):
+    session_mock = MagicMock()
+    session_mock.id = "session-1"
+
+    async def _override_proctored_session():
+        return session_mock
+
+    app.dependency_overrides[require_active_proctored_session] = _override_proctored_session
+
+    with TestClient(app) as client:
         create_response = client.post(
             "/mcq/questions",
             json={
@@ -471,6 +476,7 @@ def test_answer_endpoint_response_never_contains_score():
     app = FastAPI()
     app.include_router(mcq_router)
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_admin] = lambda: {"sub": "admin"}
 
     session_mock = MagicMock()
     session_mock.id = "session-answer-1"
@@ -560,5 +566,47 @@ def test_mcq_session_start_requires_bearer_token():
 
     with TestClient(app) as client:
         response = client.post("/mcq/sessions/session-answer-1/start")
+
+    assert response.status_code == 401
+
+
+def test_mcq_legacy_create_question_requires_admin():
+    """POST /mcq/questions must reject unauthenticated callers (no open authoring)."""
+    app = FastAPI()
+    app.include_router(mcq_router)
+    app.dependency_overrides[get_db] = _override_get_db
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/mcq/questions",
+            json={
+                "question_text": "q",
+                "difficulty": "easy",
+                "correct_option": "5",
+                "options": [
+                    {"label": "5", "text": "5"},
+                    {"label": "2", "text": "2"},
+                ],
+            },
+        )
+
+    assert response.status_code == 401
+
+
+def test_mcq_legacy_submit_requires_bearer_token():
+    """POST /mcq/submit must reject callers without a valid session bearer token."""
+    app = FastAPI()
+    app.include_router(mcq_router)
+    app.dependency_overrides[get_db] = _override_get_db
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/mcq/submit",
+            json={
+                "question_id": 1,
+                "session_id": "session-1",
+                "selected_option": "5",
+            },
+        )
 
     assert response.status_code == 401

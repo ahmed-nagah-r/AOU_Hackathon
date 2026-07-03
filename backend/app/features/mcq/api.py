@@ -5,7 +5,7 @@ from typing import Dict
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.deps import get_db
+from app.core.deps import get_current_admin, get_db
 from app.core.logging import get_logger
 from app.features.mcq.background_pipeline import (
     async_pipeline_enabled,
@@ -93,6 +93,7 @@ def mcq_health_check() -> Dict[str, str]:
 async def create_mcq_question(
     payload: MCQCreateRequest,
     db: AsyncSession = Depends(get_db),
+    _admin: Dict[str, object] = Depends(get_current_admin),
 ) -> Dict[str, object]:
     return await create_question(
         db=db,
@@ -107,6 +108,7 @@ async def create_mcq_question(
 async def get_mcq_question(
     question_id: int,
     db: AsyncSession = Depends(get_db),
+    _admin: Dict[str, object] = Depends(get_current_admin),
 ) -> Dict[str, object]:
     return await get_question(db=db, question_id=question_id)
 
@@ -115,11 +117,9 @@ async def get_mcq_question(
 async def submit_mcq_answer(
     payload: MCQSubmitRequest,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> MCQSubmitResponse:
-    if payload.session_id:
-        from app.proctoring.enforcement import ensure_tool_session_allowed
-
-        await ensure_tool_session_allowed(db, payload.session_id)
+    _assert_session_path(session, payload.session_id)
     await build_submit_response(
         db=db,
         question_id=payload.question_id,
