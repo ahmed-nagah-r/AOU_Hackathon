@@ -13,7 +13,7 @@ ToolType = Literal["voice", "mcq", "diagram", "coding"]
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
 DimensionName = Literal["thinking", "soft", "work", "digital_ai", "growth"]
 
-DIMENSION_LABELS: dict[str, str] = {
+DIMENSION_LABELS: dict[DimensionName, str] = {
     "thinking": "Thinking",
     "soft": "Soft",
     "work": "Work",
@@ -21,7 +21,7 @@ DIMENSION_LABELS: dict[str, str] = {
     "growth": "Growth",
 }
 
-DIMENSION_DESCRIPTIONS: dict[str, str] = {
+DIMENSION_DESCRIPTIONS: dict[DimensionName, str] = {
     "thinking": "How the candidate reasons through choices",
     "soft": "How they work with people",
     "work": "How they execute and deliver",

@@ -6,7 +6,11 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.shared.schemas.memory import DIMENSION_LABELS, DimensionName
+from app.shared.schemas.memory import (
+    DIMENSION_DESCRIPTIONS,
+    DIMENSION_LABELS,
+    DimensionName,
+)
 from app.shared.schemas.proctoring import SessionIntegritySnapshot
 
 
@@ -15,6 +19,7 @@ class DimensionRadarPoint(BaseModel):
 
     name: DimensionName
     label: str
+    description: str = ""
     score: int | None = Field(
         None,
         ge=1,
@@ -47,3 +52,8 @@ class SessionRadarReport(BaseModel):
 def dimension_label(name: DimensionName) -> str:
     """Human-readable label for a dimension key."""
     return DIMENSION_LABELS[name]
+
+
+def dimension_description(name: str) -> str:
+    """Human-readable description for a dimension key."""
+    return DIMENSION_DESCRIPTIONS.get(name, "")

@@ -36,6 +36,7 @@ from app.proctoring.deps import require_active_proctored_session
 from app.sessions.models import AssessmentSession
 from app.sessions.schemas import (
     AssessmentIntakeConfig,
+    DimensionInfo,
     ExaminerRespondRequest,
     ExaminerRespondResponse,
     LearnerProfile,
@@ -48,6 +49,7 @@ from app.sessions.time_enforcement import (
     load_blueprint_for_session,
 )
 from app.shared.cv_parser import extract_cv_context
+from app.shared.schemas.memory import DIMENSION_DESCRIPTIONS, DIMENSION_LABELS
 from app.shared.schemas.proctoring import ProctoringPolicyResponse
 from app.workers.email_tasks import schedule_post_completion_pipeline
 
@@ -129,6 +131,30 @@ async def get_intake_config(
         cv_required=assessment.cv_required,
         status=assessment.status,
     )
+
+
+@router.get("/dimensions", response_model=list[DimensionInfo])
+async def list_dimensions(request: Request) -> list[DimensionInfo]:
+    """Return the platform's five skill dimensions with labels (no auth).
+
+    Public, pre-session lookup for the marketing/landing page — distinct
+    from the radar report, which requires a completed session.
+
+    Args:
+        request: The inbound request (required by the rate-limited route class).
+
+    Returns:
+        The five skill dimensions in canonical order, each with its
+        machine key, display label, and description.
+    """
+    return [
+        DimensionInfo(
+            name=name,
+            label=DIMENSION_LABELS[name],
+            description=DIMENSION_DESCRIPTIONS[name],
+        )
+        for name in DIMENSION_LABELS
+    ]
 
 
 @router.post("/sign-in", response_model=SessionSignInResponse, status_code=201)
