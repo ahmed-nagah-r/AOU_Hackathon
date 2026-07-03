@@ -19,13 +19,15 @@ calls and DB writes so the pipeline degrades gracefully.
 import asyncio
 import json
 import operator
+import re
 from typing import Any, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy import select
-from typing_extensions import Annotated, TypedDict
+from sqlmodel.ext.asyncio.session import AsyncSession
+from typing_extensions import Annotated, NotRequired, TypedDict
 
 from app.core.database import async_session
 from app.core.llm import get_llm_with_tracing, llm_invoke_config
@@ -68,6 +70,40 @@ def _extract_answer_from_response(response: Any) -> str:
     return str(raw_content).strip()
 
 
+def _parse_memory_card_payload(content: str, state: "MemoryAgentState") -> dict[str, Any]:
+    """Parse LLM JSON for a memory card, with brace extraction and fallback."""
+    stripped = content.strip()
+    candidates = [stripped]
+    match = re.search(r"\{.*\}", stripped, flags=re.DOTALL)
+    if match and match.group(0) != stripped:
+        candidates.append(match.group(0))
+
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+
+    passed = state["passed"]
+    tool_type = state["tool_type"]
+    return {
+        "evidence_summary": (
+            f"Q{state['question_index']} {tool_type} response "
+            f"{'met' if passed else 'did not meet'} the pass threshold "
+            "(deterministic fallback summary)."
+        ),
+        "dimension_signals": {
+            "thinking": passed,
+            "soft": False,
+            "work": passed,
+            "digital_ai": tool_type == "coding",
+            "growth": False,
+        },
+    }
+
+
 class MemoryAgentState(TypedDict):
     """LangGraph state for the memory agent pipeline.
 
@@ -89,6 +125,7 @@ class MemoryAgentState(TypedDict):
     saved_card: Optional[MemoryCardRead]
     memory_summary: str
     error: Optional[str]
+    _caller_db: NotRequired[AsyncSession]
 
 
 # ---------------------------------------------------------------------------
@@ -223,13 +260,13 @@ async def extract_card_node(state: MemoryAgentState) -> dict[str, Any]:
             content = content[:-3]
         content = content.strip()
 
-        parsed = json.loads(content)
+        parsed = _parse_memory_card_payload(content, state)
         card_create = MemoryCardCreate(
             session_id=state["session_id"],
             tool_type=state["tool_type"],
             question_index=state["question_index"],
             difficulty=state["difficulty"],
-            evidence_summary=parsed["evidence_summary"],
+            evidence_summary=str(parsed["evidence_summary"]),
             dimension_signals=DimensionSignals(**parsed["dimension_signals"]),
             passed=state["passed"],
         )
@@ -237,7 +274,17 @@ async def extract_card_node(state: MemoryAgentState) -> dict[str, Any]:
 
     except Exception as e:
         logger.error("memory_extract_failed", error=str(e))
-        return {"error": str(e)}
+        fallback = _parse_memory_card_payload("", state)
+        card_create = MemoryCardCreate(
+            session_id=state["session_id"],
+            tool_type=state["tool_type"],
+            question_index=state["question_index"],
+            difficulty=state["difficulty"],
+            evidence_summary=str(fallback["evidence_summary"]),
+            dimension_signals=DimensionSignals(**fallback["dimension_signals"]),
+            passed=state["passed"],
+        )
+        return {"card_create": card_create.model_dump(mode="json")}
 
 
 # ---------------------------------------------------------------------------
@@ -270,10 +317,16 @@ async def save_card_node(state: MemoryAgentState) -> dict[str, Any]:
             passed=card_create.passed,
         )
 
-        async with async_session() as db:
-            db.add(db_card)
-            await db.commit()
-            await db.refresh(db_card)
+        caller_db = state.get("_caller_db")
+        if caller_db is not None:
+            caller_db.add(db_card)
+            await caller_db.flush()
+            await caller_db.refresh(db_card)
+        else:
+            async with async_session() as db:
+                db.add(db_card)
+                await db.commit()
+                await db.refresh(db_card)
 
         read_card = MemoryCardRead.model_validate(
             {
@@ -502,6 +555,7 @@ async def run_memory_agent(
     rubric_scores_json: str,
     passed: bool,
     difficulty: DifficultyLevel,
+    db: AsyncSession | None = None,
 ) -> tuple[Optional[MemoryCardRead], str]:
     """Run the full memory agent pipeline for one learner response.
 
@@ -540,6 +594,8 @@ async def run_memory_agent(
         "memory_summary": "",
         "error": None,
     }
+    if db is not None:
+        initial_state["_caller_db"] = db
     result = await graph.ainvoke(initial_state)
     new_card = (
         MemoryCardRead(**result["new_card"]) if result.get("new_card") else None

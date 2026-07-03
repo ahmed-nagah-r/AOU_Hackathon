@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import selectinload
@@ -317,6 +318,33 @@ async def get_submission(db: AsyncSession, submission_id: int) -> SubmissionRead
     return _submission_read_from_metadata(submission)
 
 
+async def _reap_stale_running_submission(
+    db: AsyncSession,
+    submission: CodeSubmission,
+    *,
+    max_running_seconds: float,
+) -> CodeSubmission:
+    """Mark long-running sandbox jobs failed so learners can recover."""
+    if submission.status != SubmissionStatus.RUNNING:
+        return submission
+
+    updated_at = submission.updated_at
+    if updated_at.tzinfo is None:
+        updated_at = updated_at.replace(tzinfo=timezone.utc)
+    age_seconds = (datetime.now(timezone.utc) - updated_at).total_seconds()
+    if age_seconds <= max_running_seconds:
+        return submission
+
+    await sandbox_execution.mark_submission_failed(
+        db,
+        submission=submission,
+        error="Sandbox execution exceeded maximum runtime",
+        commit=True,
+    )
+    await db.refresh(submission)
+    return submission
+
+
 async def _poll_submission_until_terminal(
     db: AsyncSession,
     submission_id: int,
@@ -327,6 +355,7 @@ async def _poll_submission_until_terminal(
     """Wait for a Celery-dispatched sandbox run to reach a terminal status."""
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
+        await db.expire_all()
         result = await db.exec(
             select(CodeSubmission).where(CodeSubmission.id == submission_id)
         )
@@ -336,6 +365,11 @@ async def _poll_submission_until_terminal(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Submission not found",
             )
+        submission = await _reap_stale_running_submission(
+            db,
+            submission,
+            max_running_seconds=timeout_seconds,
+        )
         if submission.status in _TERMINAL_SUBMISSION_STATUSES:
             return submission
         await asyncio.sleep(poll_interval_seconds)
@@ -439,6 +473,60 @@ async def _find_idempotent_adaptive_submission(
     return result.first()
 
 
+async def _load_existing_adaptive_submission(
+    db: AsyncSession,
+    payload: AdaptiveSubmitRequest,
+) -> CodeSubmission | None:
+    """Load a previously dispatched sandbox submission for finalize."""
+    if payload.submission_id is None:
+        return None
+
+    submission = await db.get(CodeSubmission, payload.submission_id)
+    if submission is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Submission not found",
+        )
+    if submission.session_id != payload.session_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Submission does not belong to this session",
+        )
+    if submission.challenge_id != payload.challenge_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Submission challenge mismatch",
+        )
+    if submission.submitted_code != payload.submitted_code:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Submission code mismatch",
+        )
+    return submission
+
+
+async def _pending_adaptive_response(
+    db: AsyncSession,
+    payload: AdaptiveSubmitRequest,
+    submission_id: int,
+) -> AdaptiveSubmitResponse:
+    """Return immediately while sandbox execution finishes on a worker."""
+    contract = await adaptation.compute_adaptive_contract(
+        db,
+        payload.session_id,
+        payload.assessment_id,
+    )
+    return AdaptiveSubmitResponse(
+        submission_id=submission_id,
+        passed=None,
+        score=None,
+        llm_rubric=None,
+        contract=_learner_safe_contract(contract),
+        next_challenge=None,
+        sandbox_status=SubmissionStatus.RUNNING,
+    )
+
+
 async def adaptive_submit(
     db: AsyncSession, payload: AdaptiveSubmitRequest
 ) -> AdaptiveSubmitResponse:
@@ -462,23 +550,59 @@ async def adaptive_submit(
             next_challenge=None,
         )
 
-    submission = await submit_code(
-        db,
-        SubmissionCreate(
-            challenge_id=payload.challenge_id,
-            session_id=payload.session_id,
-            submitted_code=payload.submitted_code,
-        ),
-    )
-
-    if submission.status == SubmissionStatus.RUNNING:
+    existing_row = await _load_existing_adaptive_submission(db, payload)
+    if existing_row is not None:
         challenge = await get_challenge(db, payload.challenge_id, learner_view=True)
-        completed = await _poll_submission_until_terminal(
+        sandbox_timeout = float(max(1, challenge.time_limit_seconds) + 60)
+        existing_row = await _reap_stale_running_submission(
             db,
-            submission.id,
-            timeout_seconds=max(1, challenge.time_limit_seconds) + 20,
+            existing_row,
+            max_running_seconds=sandbox_timeout,
         )
-        submission = _submission_read_from_metadata(completed)
+        if existing_row.status == SubmissionStatus.RUNNING:
+            if celery_pipelines_enabled():
+                return await _pending_adaptive_response(
+                    db,
+                    payload,
+                    existing_row.id or 0,
+                )
+            completed = await _poll_submission_until_terminal(
+                db,
+                existing_row.id or 0,
+                timeout_seconds=sandbox_timeout,
+            )
+            submission = _submission_read_from_metadata(completed)
+        elif existing_row.status == SubmissionStatus.FAILED:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Sandbox execution failed",
+            )
+        else:
+            submission = _submission_read_from_metadata(existing_row)
+    else:
+        submission = await submit_code(
+            db,
+            SubmissionCreate(
+                challenge_id=payload.challenge_id,
+                session_id=payload.session_id,
+                submitted_code=payload.submitted_code,
+            ),
+        )
+
+        if submission.status == SubmissionStatus.RUNNING:
+            if celery_pipelines_enabled():
+                return await _pending_adaptive_response(
+                    db,
+                    payload,
+                    submission.id,
+                )
+            challenge = await get_challenge(db, payload.challenge_id, learner_view=True)
+            completed = await _poll_submission_until_terminal(
+                db,
+                submission.id,
+                timeout_seconds=float(max(1, challenge.time_limit_seconds) + 60),
+            )
+            submission = _submission_read_from_metadata(completed)
 
     if background_grading.async_grading_enabled():
         try:

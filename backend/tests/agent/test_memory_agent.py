@@ -225,8 +225,9 @@ async def test_extract_card_handles_malformed_llm_response(base_state):
     ):
         result = await extract_card_node(base_state)
 
-    assert "error" in result
-    assert "card_create" not in result
+    assert "card_create" in result
+    assert "error" not in result
+    assert "deterministic fallback summary" in result["card_create"]["evidence_summary"]
 
 
 # ---------------------------------------------------------------------------
@@ -377,6 +378,23 @@ def test_memory_agent_handles_kimi_k2_list_response():
     assert answer != ""
     assert "evidence_summary" in answer
     assert "clear reasoning" in answer
+
+
+def test_parse_memory_card_payload_extracts_json_from_prose():
+    from app.agent.memory_agent import _parse_memory_card_payload
+
+    state = {
+        "question_index": 2,
+        "tool_type": "coding",
+        "passed": True,
+    }
+    parsed = _parse_memory_card_payload(
+        'Here is the card: {"evidence_summary": "Strong loop", '
+        '"dimension_signals": {"thinking": true}} thanks!',
+        state,  # type: ignore[arg-type]
+    )
+    assert parsed["evidence_summary"] == "Strong loop"
+    assert parsed["dimension_signals"]["thinking"] is True
 
 
 # ---------------------------------------------------------------------------

@@ -110,6 +110,7 @@ async def extract_memory_card(
         rubric_scores_json=grade.rubric_scores,
         passed=passed,
         difficulty=cast(DifficultyLevel, difficulty),
+        db=db,
     )
     if new_card is None:
         raise HTTPException(
@@ -195,23 +196,12 @@ async def refresh_memory_card_for_grade(
     sandbox_score = _dimension_score(rubric, "correctness")
     approach_feedback = _dimension_feedback(rubric, "approach")
     efficiency_feedback = _dimension_feedback(rubric, "efficiency")
-    evidence_summary = _build_evidence_summary(
-        passed=bool(submission.passed),
-        sandbox_score=sandbox_score,
-        approach_feedback=approach_feedback,
-        efficiency_feedback=efficiency_feedback,
-    )
 
     detail.sandbox_score = sandbox_score
     detail.overall_rubric_score = rubric.overall
     detail.approach_feedback = approach_feedback
     detail.efficiency_feedback = efficiency_feedback
     db.add(detail)
-
-    memory_card = await db.get(MemoryCard, detail.memory_card_id)
-    if memory_card is not None:
-        memory_card.evidence_summary = evidence_summary
-        db.add(memory_card)
 
     await db.flush()
     _logger.info(

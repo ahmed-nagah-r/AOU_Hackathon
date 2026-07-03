@@ -9,7 +9,7 @@ import {
   type ConsoleLine,
 } from "@/features/code/CodeConsolePanel";
 import {
-  createAdaptiveCodeSubmission,
+  createAdaptiveCodeSubmissionAndWait,
   createCodeSubmissionAndWait,
   type AdaptiveContract,
   type ChallengeRead,
@@ -115,7 +115,7 @@ export function CodeEditor({
     setSubmitting(true);
     setError(null);
     try {
-      const adaptive = await createAdaptiveCodeSubmission({
+      const adaptive = await createAdaptiveCodeSubmissionAndWait({
         challenge_id: challenge.id,
         session_id: sessionId,
         assessment_id: assessmentId,

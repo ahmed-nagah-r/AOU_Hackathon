@@ -154,6 +154,7 @@ class AdaptiveSubmitRequest(BaseModel):
         submitted_code: The learner's submitted source.
         question_index: Zero-based position in the assessment blueprint.
         difficulty: Difficulty tier of the answered question.
+        submission_id: Optional existing sandbox submission to finalize.
     """
 
     challenge_id: int
@@ -162,6 +163,13 @@ class AdaptiveSubmitRequest(BaseModel):
     submitted_code: str = Field(min_length=1)
     question_index: int = Field(ge=0)
     difficulty: DifficultyLevel
+    submission_id: int | None = Field(
+        default=None,
+        description=(
+            "When set, finalize the adaptive loop for an existing sandbox "
+            "submission instead of creating a new one."
+        ),
+    )
 
 
 class AdaptiveSubmitResponse(BaseModel):
@@ -185,6 +193,7 @@ class AdaptiveSubmitResponse(BaseModel):
     llm_rubric: "LlmRubricSummary | None" = None
     contract: AdaptiveContract
     next_challenge: ChallengeRead | None = None
+    sandbox_status: SubmissionStatus | None = None
 
 
 class LlmRubricSummary(BaseModel):
