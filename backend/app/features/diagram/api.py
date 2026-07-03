@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.deps import get_db
+from app.core.deps import get_current_admin, get_db
 from app.core.logging import get_logger
 from app.features.diagram.background_pipeline import (
     async_pipeline_enabled,
@@ -69,6 +69,7 @@ def diagram_health_check() -> dict:
 async def create_diagram_question(
     payload: DiagramCreateRequest,
     db: AsyncSession = Depends(get_db),
+    _admin: dict = Depends(get_current_admin),
 ) -> dict:
     return await create_question(
         db=db,
@@ -85,6 +86,7 @@ async def create_diagram_question(
 async def get_diagram_question(
     question_id: int,
     db: AsyncSession = Depends(get_db),
+    _admin: dict = Depends(get_current_admin),
 ) -> dict:
     return await get_question(db=db, question_id=question_id)
 
