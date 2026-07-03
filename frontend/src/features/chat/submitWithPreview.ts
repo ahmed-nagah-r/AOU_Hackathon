@@ -34,12 +34,18 @@ export async function runSubmitWithPreview(
   preview: SubmitResult,
   execute: () => Promise<SubmitResult>,
   onAnswered: (result: SubmitResult) => void | Promise<void>,
+  options?: {
+    onRollback?: () => void | Promise<void>;
+  },
 ): Promise<void> {
   await onAnswered({ ...preview, phase: "preview" });
   try {
     const finalResult = await execute();
     await onAnswered({ ...finalResult, phase: "final" });
   } catch (error) {
+    if (options?.onRollback) {
+      await options.onRollback();
+    }
     console.error("Tool submit failed", error);
     throw error;
   }

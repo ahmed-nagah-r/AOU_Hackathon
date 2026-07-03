@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SubmitResult, ToolType, UserAnswerMessage } from "@/types/chat";
 import { pollMcqPendingQuestion } from "@/hooks/useQuestionTimer";
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+import { toolSessionFetch } from "@/lib/tool-session-api";
 
 export interface McqQuestion {
   id: number;
@@ -30,6 +29,7 @@ export interface McqDriverOptions {
 
 export function useMcqDriver(
   sessionId: string,
+  accessToken: string,
   totalQuestions: number,
   options?: McqDriverOptions,
 ): McqDriverState {
@@ -58,13 +58,17 @@ export function useMcqDriver(
       setLoading(false);
       return;
     }
-    if (seeded.current) return;
+    if (seeded.current || !accessToken) return;
     seeded.current = true;
+
+    const abort = new AbortController();
     (async () => {
       try {
-        const startRes = await fetch(`${API_BASE}/mcq/sessions/${sessionId}/start`, {
-          method: "POST",
-        });
+        const startRes = await toolSessionFetch(
+          `/mcq/sessions/${sessionId}/start`,
+          accessToken,
+          { method: "POST", signal: abort.signal },
+        );
         if (!startRes.ok) {
           const body = (await startRes.json().catch(() => ({}))) as { detail?: string };
           throw new Error(body.detail ?? "Failed to load MCQ");
@@ -81,16 +85,23 @@ export function useMcqDriver(
           return;
         }
 
-        const pending = await pollMcqPendingQuestion(API_BASE, sessionId);
+        const pending = await pollMcqPendingQuestion(sessionId, accessToken, {
+          signal: abort.signal,
+        });
         setQuestion(pending.question);
         setBudget(pending.total_questions);
       } catch (err) {
+        if (abort.signal.aborted) return;
         setError(err instanceof Error ? err.message : "Failed to load MCQ");
       } finally {
-        setLoading(false);
+        if (!abort.signal.aborted) {
+          setLoading(false);
+        }
       }
     })();
-  }, [sessionId, skipBootstrap, initialPayload, initialQuestionIndex]);
+
+    return () => abort.abort();
+  }, [sessionId, accessToken, skipBootstrap, initialPayload, initialQuestionIndex]);
 
   const submit = useCallback(
     async (questionId: number, selectedLabel: string): Promise<SubmitResult> => {
@@ -107,15 +118,18 @@ export function useMcqDriver(
       };
 
       try {
-        const res = await fetch(`${API_BASE}/mcq/sessions/${sessionId}/answer`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question_id: questionId,
-            selected_option: selectedLabel,
-            question_index: questionIndex,
-          }),
-        });
+        const res = await toolSessionFetch(
+          `/mcq/sessions/${sessionId}/answer`,
+          accessToken,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              question_id: questionId,
+              selected_option: selectedLabel,
+              question_index: questionIndex,
+            }),
+          },
+        );
 
         if (!res.ok) {
           const body = (await res.json().catch(() => ({}))) as { detail?: string };
@@ -142,7 +156,7 @@ export function useMcqDriver(
 
         if (data.status === "generating" || !data.next_question) {
           setLoading(true);
-          const pending = await pollMcqPendingQuestion(API_BASE, sessionId);
+          const pending = await pollMcqPendingQuestion(sessionId, accessToken);
           const nextQ = pending.question;
           const nextIndex = questionIndex + 1;
           setQuestion(nextQ);
@@ -195,7 +209,7 @@ export function useMcqDriver(
         setLoading(false);
       }
     },
-    [sessionId, questionIndex, budget],
+    [sessionId, accessToken, questionIndex, budget],
   );
 
   const status: McqDriverState["status"] = error

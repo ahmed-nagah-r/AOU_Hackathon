@@ -42,11 +42,20 @@ from app.features.mcq.service import (
     grade_answer,
     normalize_option_id,
 )
+from app.proctoring.deps import require_active_proctored_session
 from app.sessions.models import AssessmentSession
 
 _logger = get_logger(__name__)
 
 router = APIRouter(prefix="/mcq", tags=["mcq"])
+
+
+def _assert_session_path(session: AssessmentSession, session_id: str) -> None:
+    if session.id != session_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Session mismatch",
+        )
 
 
 def _serialize_generated(generated: dict) -> MCQNextQuestion:
@@ -128,14 +137,10 @@ async def submit_mcq_answer(
 async def get_pending_mcq_question(
     session_id: str,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> MCQPendingQuestionResponse:
     """Poll for the next learner-safe MCQ after async generation."""
-    from app.proctoring.enforcement import ensure_tool_session_allowed
-
-    await ensure_tool_session_allowed(db, session_id)
-    session = await db.get(AssessmentSession, session_id)
-    if session is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
+    _assert_session_path(session, session_id)
 
     cache = get_mcq_cache(session)
     if cache.get("status") == "ready" and cache.get("question"):
@@ -157,11 +162,10 @@ async def get_pending_mcq_question(
 async def start_adaptive_mcq_session(
     session_id: str,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> MCQStartResponse:
     """Kick off first-question generation; poll pending-question until ready."""
-    from app.proctoring.enforcement import ensure_tool_session_allowed
-
-    await ensure_tool_session_allowed(db, session_id)
+    _assert_session_path(session, session_id)
     try:
         session, blueprint, total_questions, profile = await mcq_blueprint_context(
             db, session_id
@@ -220,10 +224,9 @@ async def submit_adaptive_mcq_answer(
     session_id: str,
     payload: MCQAnswerRequest,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> MCQAnswerResponse:
-    from app.proctoring.enforcement import ensure_tool_session_allowed
-
-    await ensure_tool_session_allowed(db, session_id)
+    _assert_session_path(session, session_id)
     try:
         session, blueprint, total_questions, profile = await mcq_blueprint_context(
             db, session_id

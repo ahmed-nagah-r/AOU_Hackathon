@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SubmitResult, ToolType, UserAnswerMessage } from "@/types/chat";
 import { pollDiagramPendingQuestion } from "@/hooks/useQuestionTimer";
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+import { toolSessionFetch } from "@/lib/tool-session-api";
 
 export interface DiagramNextQuestion {
   id: number;
@@ -32,6 +31,7 @@ export interface DiagramDriverOptions {
 
 export function useDiagramDriver(
   sessionId: string,
+  accessToken: string,
   totalQuestions: number,
   options?: DiagramDriverOptions,
 ): DiagramDriverState {
@@ -60,13 +60,17 @@ export function useDiagramDriver(
       setLoading(false);
       return;
     }
-    if (seeded.current) return;
+    if (seeded.current || !accessToken) return;
     seeded.current = true;
+
+    const abort = new AbortController();
     (async () => {
       try {
-        const startRes = await fetch(`${API_BASE}/diagram/sessions/${sessionId}/start`, {
-          method: "POST",
-        });
+        const startRes = await toolSessionFetch(
+          `/diagram/sessions/${sessionId}/start`,
+          accessToken,
+          { method: "POST", signal: abort.signal },
+        );
         if (!startRes.ok) {
           const body = (await startRes.json().catch(() => ({}))) as { detail?: string };
           throw new Error(body.detail ?? "Failed to load diagram question");
@@ -83,16 +87,23 @@ export function useDiagramDriver(
           return;
         }
 
-        const pending = await pollDiagramPendingQuestion(API_BASE, sessionId);
+        const pending = await pollDiagramPendingQuestion(sessionId, accessToken, {
+          signal: abort.signal,
+        });
         setQuestion(pending.question);
         setBudget(pending.total_questions);
       } catch (err) {
+        if (abort.signal.aborted) return;
         setError(err instanceof Error ? err.message : "Failed to load diagram");
       } finally {
-        setLoading(false);
+        if (!abort.signal.aborted) {
+          setLoading(false);
+        }
       }
     })();
-  }, [sessionId, skipBootstrap, initialPayload, initialQuestionIndex]);
+
+    return () => abort.abort();
+  }, [sessionId, accessToken, skipBootstrap, initialPayload, initialQuestionIndex]);
 
   const submit = useCallback(
     async (questionId: number, answerText: string, currentQuestionIndex: number): Promise<SubmitResult> => {
@@ -109,16 +120,19 @@ export function useDiagramDriver(
       };
 
       try {
-        const res = await fetch(`${API_BASE}/diagram/sessions/${sessionId}/answer`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question_id: questionId,
-            answer_text: answerText,
-            question_index: currentQuestionIndex,
-            total_questions: budget,
-          }),
-        });
+        const res = await toolSessionFetch(
+          `/diagram/sessions/${sessionId}/answer`,
+          accessToken,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              question_id: questionId,
+              answer_text: answerText,
+              question_index: currentQuestionIndex,
+              total_questions: budget,
+            }),
+          },
+        );
 
         if (!res.ok) throw new Error("Failed to submit answer");
 
@@ -141,7 +155,7 @@ export function useDiagramDriver(
         }
 
         if (data.status === "generating" || !data.next_question) {
-          const pending = await pollDiagramPendingQuestion(API_BASE, sessionId);
+          const pending = await pollDiagramPendingQuestion(sessionId, accessToken);
           const nextIndex = currentQuestionIndex + 1;
           setQuestion(pending.question);
           setQuestionIndex(nextIndex);
@@ -179,7 +193,7 @@ export function useDiagramDriver(
         setSubmitting(false);
       }
     },
-    [sessionId, budget],
+    [sessionId, accessToken, budget],
   );
 
   const status: DiagramDriverState["status"] = error

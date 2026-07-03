@@ -27,6 +27,7 @@ export default function AssessmentChatPage() {
   const currentTool = useChatStore((s) => s.currentTool);
   const currentToolInfo = useChatStore((s) => s.currentToolInfo);
   const isComplete = useChatStore((s) => s.isComplete);
+  const advancingInFlight = useChatStore((s) => s.advancingInFlight);
 
   const pushToolQuestion = useChatStore((s) => s.pushToolQuestion);
   const pushTransition = useChatStore((s) => s.pushTransition);
@@ -39,8 +40,7 @@ export default function AssessmentChatPage() {
 
   const currentMessageId = useRef<string | null>(null);
   const started = useRef(false);
-  const advancing = useRef(false);
-  const [isAdvancing, setIsAdvancing] = useState(false);
+  const [advanceError, setAdvanceError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
 
   const completeHref = useMemo(() => {
@@ -112,6 +112,33 @@ export default function AssessmentChatPage() {
     router.push(completeHref);
   }, [isComplete, sessionId, accessToken, completeHref, router]);
 
+  const runAdvance = useCallback(async () => {
+    setAdvanceError(null);
+    try {
+      const advanceResult = await advanceExaminer();
+
+      if (advanceResult.isComplete) {
+        currentMessageId.current = null;
+        return;
+      }
+
+      if (advanceResult.nextTool && advanceResult.nextToolInfo) {
+        firstQuestionForTool(
+          advanceResult.nextTool,
+          advanceResult.nextToolInfo.total_for_tool,
+          advanceResult.nextToolInfo.difficulty,
+          advanceResult.nextToolInfo.time_limit_seconds,
+        );
+      }
+    } catch (err) {
+      console.error("Failed to advance examiner", err);
+      setAdvanceError(
+        err instanceof Error ? err.message : "Failed to advance to the next section",
+      );
+      throw err;
+    }
+  }, [advanceExaminer, firstQuestionForTool]);
+
   const handleAnswered = useCallback(
     async (result: SubmitResult) => {
       const { answerMessage, step, phase = "final" } = result;
@@ -128,32 +155,8 @@ export default function AssessmentChatPage() {
       pushTransition(step.transitionText);
 
       if (step.isToolComplete) {
-        if (advancing.current) return;
-        advancing.current = true;
-        setIsAdvancing(true);
-
-        try {
-          const advanceResult = await advanceExaminer();
-
-          if (advanceResult.isComplete) {
-            currentMessageId.current = null;
-            return;
-          }
-
-          if (advanceResult.nextTool && advanceResult.nextToolInfo) {
-            firstQuestionForTool(
-              advanceResult.nextTool,
-              advanceResult.nextToolInfo.total_for_tool,
-              advanceResult.nextToolInfo.difficulty,
-              advanceResult.nextToolInfo.time_limit_seconds,
-            );
-          }
-        } catch (err) {
-          console.error("Failed to advance examiner", err);
-        } finally {
-          advancing.current = false;
-          setIsAdvancing(false);
-        }
+        if (advancingInFlight) return;
+        await runAdvance();
       } else if (step.nextPayload) {
         const msgId = pushToolQuestion(
           step.tool,
@@ -171,9 +174,9 @@ export default function AssessmentChatPage() {
       pushUserAnswer,
       pushTransition,
       pushToolQuestion,
-      advanceExaminer,
-      firstQuestionForTool,
+      runAdvance,
       currentToolInfo,
+      advancingInFlight,
     ],
   );
 
@@ -216,7 +219,7 @@ export default function AssessmentChatPage() {
         <AssessmentTimerShell
           sessionId={sessionId}
           accessToken={accessToken}
-          paused={isAdvancing}
+          paused={advancingInFlight}
         />
 
         <div className="mx-auto mb-6 w-full max-w-2xl">
@@ -224,6 +227,20 @@ export default function AssessmentChatPage() {
             {currentTool ?? ""} section
           </p>
         </div>
+
+        {advanceError ? (
+          <div className="mx-auto mb-4 w-full max-w-2xl rounded-lg border border-[#E5484D]/30 bg-[#E5484D]/5 p-4">
+            <p className="text-sm text-[#E5484D]">{advanceError}</p>
+            <button
+              type="button"
+              onClick={() => void runAdvance()}
+              disabled={advancingInFlight}
+              className="mt-3 rounded-lg bg-[#004EFF] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
 
         <ChatContext.Provider value={chatContextValue}>
           <ChatWindow messages={messages} />

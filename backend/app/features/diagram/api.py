@@ -34,11 +34,20 @@ from app.features.diagram.session_cache import (
     set_diagram_generating,
 )
 from app.shared.async_question_cache import generation_is_stale, generation_should_schedule
+from app.proctoring.deps import require_active_proctored_session
 from app.sessions.models import AssessmentSession
 
 _logger = get_logger(__name__)
 
 router = APIRouter(prefix="/diagram", tags=["diagram"])
+
+
+def _assert_session_path(session: AssessmentSession, session_id: str) -> None:
+    if session.id != session_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Session mismatch",
+        )
 
 
 def _serialize_generated(generated: dict) -> DiagramNextQuestion:
@@ -87,13 +96,9 @@ async def get_diagram_question(
 async def get_pending_diagram_question(
     session_id: str,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> DiagramPendingQuestionResponse:
-    from app.proctoring.enforcement import ensure_tool_session_allowed
-
-    await ensure_tool_session_allowed(db, session_id)
-    session = await db.get(AssessmentSession, session_id)
-    if session is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
+    _assert_session_path(session, session_id)
 
     cache = get_diagram_cache(session)
     if cache.get("status") == "ready" and cache.get("question"):
@@ -128,10 +133,9 @@ async def get_pending_diagram_question(
 async def start_adaptive_diagram_session(
     session_id: str,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> DiagramStartResponse:
-    from app.proctoring.enforcement import ensure_tool_session_allowed
-
-    await ensure_tool_session_allowed(db, session_id)
+    _assert_session_path(session, session_id)
     try:
         session, blueprint, total_questions, profile = await diagram_blueprint_context(
             db, session_id
@@ -190,10 +194,9 @@ async def submit_adaptive_diagram_answer(
     session_id: str,
     payload: DiagramAnswerRequest,
     db: AsyncSession = Depends(get_db),
+    session: AssessmentSession = Depends(require_active_proctored_session),
 ) -> DiagramAnswerResponse:
-    from app.proctoring.enforcement import ensure_tool_session_allowed
-
-    await ensure_tool_session_allowed(db, session_id)
+    _assert_session_path(session, session_id)
     try:
         session, blueprint, total_questions, profile = await diagram_blueprint_context(
             db, session_id

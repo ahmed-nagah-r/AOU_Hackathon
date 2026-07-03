@@ -16,6 +16,7 @@ export interface ChatState {
   currentTool: ToolType | null;
   currentToolInfo: NextToolInfo | null;
   isComplete: boolean;
+  advancingInFlight: boolean;
 
   appendMessage: (msg: ChatMessage) => void;
   pushUserAnswer: (tool: ToolType, summary: string) => string;
@@ -29,6 +30,7 @@ export interface ChatState {
   ) => string;
   pushTransition: (text: string) => void;
   markAnswered: (messageId: string) => void;
+  rollbackPreviewSubmit: (toolQuestionMessageId: string) => void;
   setSession: (sessionId: string, accessToken: string) => void;
   setCurrentTool: (tool: ToolType | null, info: NextToolInfo | null) => void;
   setIsComplete: (complete: boolean) => void;
@@ -49,6 +51,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   currentTool: null,
   currentToolInfo: null,
   isComplete: false,
+  advancingInFlight: false,
 
   appendMessage: (msg) =>
     set((s) => ({ messages: [...s.messages, msg] })),
@@ -109,6 +112,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
       ),
     })),
 
+  rollbackPreviewSubmit: (toolQuestionMessageId) =>
+    set((s) => {
+      const messages = [...s.messages];
+      while (messages.length > 0) {
+        const last = messages[messages.length - 1];
+        if (last.kind === "text" || last.kind === "user_answer") {
+          messages.pop();
+          continue;
+        }
+        break;
+      }
+      return {
+        messages: messages.map((m) =>
+          m.id === toolQuestionMessageId && m.kind === "tool_question"
+            ? { ...m, status: "ready" as const }
+            : m,
+        ),
+      };
+    }),
+
   setSession: (sessionId, accessToken) => set({ sessionId, accessToken }),
 
   setCurrentTool: (tool, info) => set({ currentTool: tool, currentToolInfo: info }),
@@ -116,31 +139,40 @@ export const useChatStore = create<ChatState>((set, get) => ({
   setIsComplete: (complete) => set({ isComplete: complete }),
 
   advanceExaminer: async () => {
-    const { sessionId, accessToken, currentTool } = get();
+    const { sessionId, accessToken, currentTool, advancingInFlight } = get();
+    if (advancingInFlight) {
+      throw new Error("Advance already in progress");
+    }
     if (!sessionId || !accessToken || !currentTool) {
       throw new Error("Cannot advance: missing session or current tool");
     }
 
-    const res = await submitResponse(sessionId, currentTool, "complete_tool", accessToken);
+    set({ advancingInFlight: true });
+    try {
+      const res = await submitResponse(
+        sessionId,
+        currentTool,
+        "complete_tool",
+        accessToken,
+      );
 
-    const nextTool = res.current_tool as ToolType | null;
-    const nextInfo = res.next_tool_info;
+      const nextTool = res.current_tool as ToolType | null;
+      const nextInfo = res.next_tool_info;
 
-    set({
-      currentTool: nextTool,
-      currentToolInfo: nextInfo,
-      isComplete: res.is_complete,
-    });
+      set({
+        currentTool: nextTool,
+        currentToolInfo: nextInfo,
+      });
 
-    if (res.is_complete && sessionId && accessToken) {
-      try {
+      if (res.is_complete) {
         await completeSession(sessionId, accessToken);
-      } catch (err) {
-        console.warn("Failed to mark session complete", err);
+        set({ isComplete: true });
       }
-    }
 
-    return { nextTool, nextToolInfo: nextInfo, isComplete: res.is_complete };
+      return { nextTool, nextToolInfo: nextInfo, isComplete: res.is_complete };
+    } finally {
+      set({ advancingInFlight: false });
+    }
   },
 
   reset: () =>
@@ -151,5 +183,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       currentTool: null,
       currentToolInfo: null,
       isComplete: false,
+      advancingInFlight: false,
     }),
 }));

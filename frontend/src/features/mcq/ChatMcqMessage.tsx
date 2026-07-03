@@ -24,10 +24,12 @@ interface ChatMcqMessageProps {
 
 export function ChatMcqMessage({ message, onAnswered }: ChatMcqMessageProps) {
   const sessionId = useChatStore((s) => s.sessionId);
+  const accessToken = useChatStore((s) => s.accessToken) ?? "";
+  const rollbackPreviewSubmit = useChatStore((s) => s.rollbackPreviewSubmit);
   const initialPayload = message.payload as McqQuestion | null;
   const isAnswered = message.status === "answered";
 
-  const driver = useMcqDriver(sessionId ?? "", message.totalForTool, {
+  const driver = useMcqDriver(sessionId ?? "", accessToken, message.totalForTool, {
     initialPayload,
     initialQuestionIndex: message.questionIndex,
     skipBootstrap: isAnswered,
@@ -52,13 +54,16 @@ export function ChatMcqMessage({ message, onAnswered }: ChatMcqMessageProps) {
           preview,
           () => driver.submit(questionId, selectedLabel),
           onAnswered,
+          {
+            onRollback: () => rollbackPreviewSubmit(message.id),
+          },
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Submit failed";
         setSubmitError(msg);
       }
     },
-    [driver, onAnswered],
+    [driver, message.id, onAnswered, rollbackPreviewSubmit],
   );
 
   if (isAnswered) {
