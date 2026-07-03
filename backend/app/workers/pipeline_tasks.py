@@ -28,7 +28,6 @@ from app.workers.celery_app import celery_app
 _logger = get_logger(__name__)
 
 _PIPELINE_TASK_OPTS: dict[str, object] = {
-    "bind": True,
     "autoretry_for": (Exception,),
     "retry_backoff": True,
     "retry_backoff_max": 60,
