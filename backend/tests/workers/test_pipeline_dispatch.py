@@ -45,4 +45,5 @@ def test_dispatch_pipeline_task_uses_celery_when_enabled():
         "pipelines.mcq.start",
         kwargs={"session_id": "sess-1"},
     )
+    coro.close.assert_called_once()
     schedule_mock.assert_not_called()

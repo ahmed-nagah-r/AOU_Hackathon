@@ -9,8 +9,6 @@ from app.config import get_settings
 from app.core.background_tasks import schedule_background
 from app.workers.celery_app import celery_app
 
-_CELERY_TRUTHY = frozenset({"1", "true", "yes", "on"})
-
 
 def celery_pipelines_enabled() -> bool:
     """Return True when tool pipelines should run on Celery workers."""
@@ -28,6 +26,7 @@ def dispatch_pipeline_task(
     """Enqueue a Celery task or fall back to ``schedule_background``."""
     if celery_pipelines_enabled():
         celery_app.send_task(task_name, kwargs=kwargs)
+        background_coro.close()
         return
     schedule_background(background_coro, key=background_key, force=force)
 
