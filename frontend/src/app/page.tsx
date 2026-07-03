@@ -150,27 +150,27 @@ export default function HomePage() {
             <DimensionCard
               icon="psychology"
               title="Thinking"
-              description="Logical reasoning and problem-solving capabilities."
+              description="How the candidate reasons through choices."
             />
             <DimensionCard
               icon="forum"
-              title="Soft Skills"
-              description="Communication and interpersonal effectiveness."
+              title="Soft"
+              description="How they work with people."
             />
             <DimensionCard
               icon="work_history"
-              title="Work Ethic"
-              description="Reliability, discipline, and execution standards."
+              title="Work"
+              description="How they execute and deliver."
             />
             <DimensionCard
               icon="computer"
-              title="Digital & AI"
-              description="Technical literacy and AI tool proficiency."
+              title="Digital / AI"
+              description="How they use their tools."
             />
             <DimensionCard
               icon="trending_up"
-              title="Growth Mindset"
-              description="Adaptability and continuous learning potential."
+              title="Growth"
+              description="How they take feedback and get better."
             />
           </div>
         </section>
