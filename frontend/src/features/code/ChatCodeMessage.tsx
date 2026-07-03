@@ -8,6 +8,7 @@ import type { SubmitResult, ToolQuestionMessage } from "@/types/chat";
 import {
   buildPreviewResult,
   buildUserAnswerMessage,
+  runSubmitWithPreview,
 } from "@/features/chat/submitWithPreview";
 import { useChatContext } from "@/features/chat/chatContext";
 import { useChatStore } from "@/store/chatStore";
@@ -26,6 +27,7 @@ interface ChatCodeMessageProps {
 
 export function ChatCodeMessage({ message, onAnswered }: ChatCodeMessageProps) {
   const sessionId = useChatStore((s) => s.sessionId) ?? "";
+  const rollbackPreviewSubmit = useChatStore((s) => s.rollbackPreviewSubmit);
   const { assessmentToken } = useChatContext();
   const bootstrapPayload = message.payload as CodeQuestionPayload | null;
   const isAnswered = message.status === "answered";
@@ -51,56 +53,68 @@ export function ChatCodeMessage({ message, onAnswered }: ChatCodeMessageProps) {
       const isToolComplete = newContract.stop || reachedLimit;
 
       const preview = buildPreviewResult("code", "Submitted code solution");
-      await onAnswered({ ...preview, phase: "preview" });
 
       try {
-        if (isToolComplete) {
-          await onAnswered({
-            answerMessage: preview.answerMessage,
-            step: {
-              tool: "code",
-              isToolComplete: true,
-              nextPayload: null,
-              transitionText: "Got it — next question…",
-            },
-            phase: "final",
-          });
-          return;
-        }
+        await runSubmitWithPreview(
+          preview,
+          async () => {
+            if (isToolComplete) {
+              return {
+                answerMessage: preview.answerMessage,
+                step: {
+                  tool: "code",
+                  isToolComplete: true,
+                  nextPayload: null,
+                  transitionText: "Got it — next question…",
+                },
+              };
+            }
 
-        setGeneratingNext(true);
-        const nextChallenge = await generateCodeChallenge({
-          session_id: sessionId,
-          assessment_id: assessmentToken,
-          contract: newContract,
-          language: driver.language,
-        });
+            setGeneratingNext(true);
+            const nextChallenge = await generateCodeChallenge({
+              session_id: sessionId,
+              assessment_id: assessmentToken,
+              contract: newContract,
+              language: driver.language,
+            });
 
-        await onAnswered({
-          answerMessage: buildUserAnswerMessage("code", "Submitted code solution"),
-          step: {
-            tool: "code",
-            isToolComplete: false,
-            nextPayload: {
-              challenge: nextChallenge.challenge,
-              contract: nextChallenge.contract,
-              questionIndex: nextChallenge.contract.question_index,
-              difficulty: nextChallenge.contract.difficulty,
-            } satisfies CodeQuestionPayload,
-            nextQuestionIndex: nextChallenge.contract.question_index,
-            transitionText: "Got it — next question…",
+            return {
+              answerMessage: buildUserAnswerMessage("code", "Submitted code solution"),
+              step: {
+                tool: "code",
+                isToolComplete: false,
+                nextPayload: {
+                  challenge: nextChallenge.challenge,
+                  contract: nextChallenge.contract,
+                  questionIndex: nextChallenge.contract.question_index,
+                  difficulty: nextChallenge.contract.difficulty,
+                } satisfies CodeQuestionPayload,
+                nextQuestionIndex: nextChallenge.contract.question_index,
+                transitionText: "Got it — next question…",
+              },
+            };
           },
-          phase: "final",
-        });
+          onAnswered,
+          {
+            onRollback: () => rollbackPreviewSubmit(message.id),
+          },
+        );
       } catch (err) {
-        console.error("Code submit failed", err);
         const msg = err instanceof Error ? err.message : "Submit failed";
         setSubmitError(msg);
       } finally {
         setGeneratingNext(false);
       }
     },
-    [message.totalForTool, sessionId, assessmentToken, driver.language, onAnswered],
+    [
+      message.id,
+      message.totalForTool,
+      sessionId,
+      assessmentToken,
+      driver.language,
+      onAnswered,
+      rollbackPreviewSubmit,
+    ],
   );
 
   if (isAnswered) {

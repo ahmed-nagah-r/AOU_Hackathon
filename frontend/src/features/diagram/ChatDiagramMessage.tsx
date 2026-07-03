@@ -11,6 +11,7 @@ import {
 } from "@/features/chat/submitWithPreview";
 import { useChatStore } from "@/store/chatStore";
 import { useDiagramDriver } from "@/features/diagram/useDiagramDriver";
+import { sanitizeSvgMarkup } from "@/lib/sanitize-svg";
 import {
   formatQuestionTimer,
   useQuestionTimer,
@@ -23,10 +24,12 @@ interface ChatDiagramMessageProps {
 
 export function ChatDiagramMessage({ message, onAnswered }: ChatDiagramMessageProps) {
   const sessionId = useChatStore((s) => s.sessionId);
+  const accessToken = useChatStore((s) => s.accessToken) ?? "";
+  const rollbackPreviewSubmit = useChatStore((s) => s.rollbackPreviewSubmit);
   const initialPayload = message.payload as DiagramNextQuestion | null;
   const isAnswered = message.status === "answered";
 
-  const driver = useDiagramDriver(sessionId ?? "", message.totalForTool, {
+  const driver = useDiagramDriver(sessionId ?? "", accessToken, message.totalForTool, {
     initialPayload,
     initialQuestionIndex: message.questionIndex,
     skipBootstrap: isAnswered,
@@ -62,6 +65,9 @@ export function ChatDiagramMessage({ message, onAnswered }: ChatDiagramMessagePr
         preview,
         () => driver.submit(question.id, summary, driver.questionIndex),
         onAnswered,
+        {
+          onRollback: () => rollbackPreviewSubmit(message.id),
+        },
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Submit failed";
@@ -69,7 +75,7 @@ export function ChatDiagramMessage({ message, onAnswered }: ChatDiagramMessagePr
     } finally {
       setSubmitting(false);
     }
-  }, [question, answer, submitting, driver, onAnswered]);
+  }, [question, answer, submitting, driver, message.id, onAnswered, rollbackPreviewSubmit]);
 
   if (isAnswered) {
     return <AnsweredToolPlaceholder message={message} />;
@@ -94,6 +100,8 @@ export function ChatDiagramMessage({ message, onAnswered }: ChatDiagramMessagePr
 
   if (!question) return null;
 
+  const safeSvg = sanitizeSvgMarkup(question.svg_content);
+
   if (!showQuestion) {
     return (
       <div className="w-full max-w-2xl rounded-[24px] border border-[#D8DDF0] bg-[#FBFBFD] p-6 shadow-sm">
@@ -111,7 +119,7 @@ export function ChatDiagramMessage({ message, onAnswered }: ChatDiagramMessagePr
         </h2>
         <div
           className="overflow-x-auto rounded-2xl border border-[#D8DDF0] bg-white p-4"
-          dangerouslySetInnerHTML={{ __html: question.svg_content }}
+          dangerouslySetInnerHTML={{ __html: safeSvg }}
         />
         <div className="mt-3 flex items-center gap-2 text-xs text-[#606575]">
           <span className="inline-block h-3 w-6 rounded-sm border-2 border-dashed border-[#FFB300] bg-[#FFB30022]" />
@@ -147,7 +155,7 @@ export function ChatDiagramMessage({ message, onAnswered }: ChatDiagramMessagePr
         <div
           className="pointer-events-none scale-[0.6] origin-top-left"
           style={{ width: "167%" }}
-          dangerouslySetInnerHTML={{ __html: question.svg_content }}
+          dangerouslySetInnerHTML={{ __html: safeSvg }}
         />
       </div>
       <h2 className="mb-4 text-[18px] font-semibold text-[#1F2430]">

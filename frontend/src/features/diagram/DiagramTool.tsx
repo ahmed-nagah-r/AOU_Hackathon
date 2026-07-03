@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 
 import { pollDiagramPendingQuestion } from "@/hooks/useQuestionTimer";
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+import { sanitizeSvgMarkup } from "@/lib/sanitize-svg";
+import { readSessionAccessToken } from "@/lib/session-storage";
+import { toolSessionFetch } from "@/lib/tool-session-api";
 
 interface DiagramNextQuestion {
   id: number;
@@ -42,6 +43,7 @@ export default function DiagramTool({
   );
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const safeSvg = sanitizeSvgMarkup(svgContent);
 
   useEffect(() => {
     onBusyChange?.(phase === "submitting");
@@ -52,17 +54,27 @@ export default function DiagramTool({
     setPhase("submitting");
     setError(null);
 
+    const accessToken = readSessionAccessToken();
+    if (!accessToken) {
+      setError("Missing session credentials");
+      setPhase("question");
+      return;
+    }
+
     try {
-      const res = await fetch(`${API_BASE}/diagram/sessions/${sessionId}/answer`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question_id: questionId,
-          answer_text: answer.trim(),
-          question_index: questionIndex,
-          total_questions: totalQuestions,
-        }),
-      });
+      const res = await toolSessionFetch(
+        `/diagram/sessions/${sessionId}/answer`,
+        accessToken,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            question_id: questionId,
+            answer_text: answer.trim(),
+            question_index: questionIndex,
+            total_questions: totalQuestions,
+          }),
+        },
+      );
       if (!res.ok) throw new Error("Failed to submit answer");
       const data: {
         next_question: DiagramNextQuestion | null;
@@ -76,7 +88,7 @@ export default function DiagramTool({
       }
 
       if (data.status === "generating" || !data.next_question) {
-        const pending = await pollDiagramPendingQuestion(API_BASE, sessionId);
+        const pending = await pollDiagramPendingQuestion(sessionId, accessToken);
         onNext(pending.question);
         return;
       }
@@ -106,7 +118,7 @@ export default function DiagramTool({
 
         <div
           className="overflow-x-auto rounded-2xl border border-[#D8DDF0] bg-white p-4"
-          dangerouslySetInnerHTML={{ __html: svgContent }}
+          dangerouslySetInnerHTML={{ __html: safeSvg }}
         />
 
         <div className="mt-3 flex items-center gap-2 text-xs text-[#606575]">
@@ -137,7 +149,7 @@ export default function DiagramTool({
         <div
           className="pointer-events-none scale-[0.6] origin-top-left"
           style={{ width: "167%" }}
-          dangerouslySetInnerHTML={{ __html: svgContent }}
+          dangerouslySetInnerHTML={{ __html: safeSvg }}
         />
       </div>
 

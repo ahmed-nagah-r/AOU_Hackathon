@@ -472,6 +472,16 @@ def test_answer_endpoint_response_never_contains_score():
     app.include_router(mcq_router)
     app.dependency_overrides[get_db] = _override_get_db
 
+    session_mock = MagicMock()
+    session_mock.id = "session-answer-1"
+
+    async def _override_proctored_session():
+        return session_mock
+
+    from app.proctoring.deps import require_active_proctored_session
+
+    app.dependency_overrides[require_active_proctored_session] = _override_proctored_session
+
     next_question = {
         "id": 999,
         "question_text": "Next question?",
@@ -492,18 +502,12 @@ def test_answer_endpoint_response_never_contains_score():
     )
     gen_mock = AsyncMock(return_value=next_question)
 
-    # The /answer endpoint now enforces proctoring readiness and loads blueprint
-    # context; both are exercised elsewhere. Here we isolate response shape.
-    enforce_mock = AsyncMock(return_value=None)
-    enforce_mock.__name__ = "ensure_tool_session_allowed"
-    blueprint_ctx_mock = AsyncMock(return_value=(MagicMock(), {}, 5, {}))
+    # The /answer endpoint now enforces bearer auth and loads blueprint context;
+    # both are exercised elsewhere. Here we isolate response shape.
+    blueprint_ctx_mock = AsyncMock(return_value=(session_mock, {}, 5, {}))
 
     with (
         patch("app.features.mcq.api.async_pipeline_enabled", return_value=False),
-        patch(
-            "app.proctoring.enforcement.ensure_tool_session_allowed",
-            new=enforce_mock,
-        ),
         patch("app.features.mcq.api.mcq_blueprint_context", new=blueprint_ctx_mock),
         patch("app.features.mcq.api.run_mcq_loop", new=loop_mock),
         patch("app.features.mcq.api.generate_and_store_next_mcq", new=gen_mock),
@@ -547,3 +551,14 @@ def test_answer_endpoint_response_never_contains_score():
     for option in body["next_question"]["options"]:
         assert "is_correct" not in option
         assert set(option.keys()) == {"label", "text"}
+
+
+def test_mcq_session_start_requires_bearer_token():
+    app = FastAPI()
+    app.include_router(mcq_router)
+    app.dependency_overrides[get_db] = _override_get_db
+
+    with TestClient(app) as client:
+        response = client.post("/mcq/sessions/session-answer-1/start")
+
+    assert response.status_code == 401

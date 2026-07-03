@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { toolSessionFetch } from "@/lib/tool-session-api";
+
 /** Countdown that starts only when ``armed`` and pauses while ``paused``. */
 export function useQuestionTimer(
   totalSeconds: number | undefined,
@@ -63,15 +65,33 @@ export function formatQuestionTimer(totalSeconds: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => window.setTimeout(resolve, ms));
+export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  await new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => resolve(), ms);
+    if (!signal) return;
+    signal.addEventListener(
+      "abort",
+      () => {
+        window.clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
 }
 
 /** Poll an MCQ pending-question endpoint until ready or timeout. */
 export async function pollMcqPendingQuestion(
-  apiBase: string,
   sessionId: string,
-  options?: { intervalMs?: number; maxAttempts?: number },
+  accessToken: string,
+  options?: {
+    intervalMs?: number;
+    maxAttempts?: number;
+    signal?: AbortSignal;
+  },
 ): Promise<{
   question: {
     id: number;
@@ -84,8 +104,13 @@ export async function pollMcqPendingQuestion(
   const maxAttempts = options?.maxAttempts ?? 180;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const response = await fetch(
-      `${apiBase}/mcq/sessions/${sessionId}/pending-question`,
+    if (options?.signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    const response = await toolSessionFetch(
+      `/mcq/sessions/${sessionId}/pending-question`,
+      accessToken,
+      { method: "GET", signal: options?.signal },
     );
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { detail?: string };
@@ -107,15 +132,19 @@ export async function pollMcqPendingQuestion(
     if (data.status === "ready" && data.question) {
       return { question: data.question, total_questions: data.total_questions };
     }
-    await sleep(intervalMs);
+    await sleep(intervalMs, options?.signal);
   }
   throw new Error("Timed out waiting for the next question");
 }
 
 export async function pollDiagramPendingQuestion(
-  apiBase: string,
   sessionId: string,
-  options?: { intervalMs?: number; maxAttempts?: number },
+  accessToken: string,
+  options?: {
+    intervalMs?: number;
+    maxAttempts?: number;
+    signal?: AbortSignal;
+  },
 ): Promise<{
   question: {
     id: number;
@@ -130,8 +159,13 @@ export async function pollDiagramPendingQuestion(
   const maxAttempts = options?.maxAttempts ?? 180;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const response = await fetch(
-      `${apiBase}/diagram/sessions/${sessionId}/pending-question`,
+    if (options?.signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    const response = await toolSessionFetch(
+      `/diagram/sessions/${sessionId}/pending-question`,
+      accessToken,
+      { method: "GET", signal: options?.signal },
     );
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { detail?: string };
@@ -155,7 +189,7 @@ export async function pollDiagramPendingQuestion(
     if (data.status === "ready" && data.question) {
       return { question: data.question, total_questions: data.total_questions };
     }
-    await sleep(intervalMs);
+    await sleep(intervalMs, options?.signal);
   }
   throw new Error("Timed out waiting for the next diagram question");
 }
