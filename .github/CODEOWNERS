@@ -1,0 +1,7 @@
+# Code owners for the adaptive-assessment platform.
+#
+# Every pull request into a protected branch requires review/approval from
+# the owner(s) listed here before it can be merged. This gates all changes
+# to `main` behind the repository owner.
+
+*       @MoHatemTC
