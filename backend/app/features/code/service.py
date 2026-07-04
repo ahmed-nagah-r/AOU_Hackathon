@@ -315,6 +315,10 @@ async def get_submission(db: AsyncSession, submission_id: int) -> SubmissionRead
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Submission not found",
         )
+    if submission.status == SubmissionStatus.RUNNING:
+        submission = await _reap_stale_running_submission(
+            db, submission, max_running_seconds=120,
+        )
     return _submission_read_from_metadata(submission)
 
 

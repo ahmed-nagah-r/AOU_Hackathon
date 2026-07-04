@@ -3,7 +3,8 @@
 from fastapi import APIRouter, Depends, Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.deps import RateLimitedRoute, get_db
+from app.core.deps import get_db
+from app.core.limiter import llm_limit, polling_limit, standard_limit
 from app.features.code import service
 from app.features.code.languages import SUPPORTED_LANGUAGES, get_language_config
 from app.features.code.schemas import (
@@ -18,10 +19,11 @@ from app.features.code.schemas import (
     SubmissionRead,
 )
 
-router = APIRouter(prefix="/api/v1/code", tags=["code"], route_class=RateLimitedRoute)
+router = APIRouter(prefix="/api/v1/code", tags=["code"])
 
 
 @router.get("/languages")
+@standard_limit
 async def list_supported_languages(request: Request) -> list[dict[str, str]]:
     return [
         {
@@ -34,6 +36,7 @@ async def list_supported_languages(request: Request) -> list[dict[str, str]]:
 
 
 @router.post("/challenges", response_model=ChallengeRead, status_code=201)
+@standard_limit
 async def create_challenge(
     request: Request,
     payload: ChallengeCreate,
@@ -43,6 +46,7 @@ async def create_challenge(
 
 
 @router.get("/challenges", response_model=list[ChallengeListItem])
+@standard_limit
 async def list_challenges(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -51,6 +55,7 @@ async def list_challenges(
 
 
 @router.get("/challenges/{challenge_id}", response_model=ChallengeRead)
+@standard_limit
 async def get_challenge(
     request: Request,
     challenge_id: int,
@@ -60,6 +65,7 @@ async def get_challenge(
 
 
 @router.post("/submissions", response_model=SubmissionRead, status_code=201)
+@standard_limit
 async def create_submission(
     request: Request,
     payload: SubmissionCreate,
@@ -69,6 +75,7 @@ async def create_submission(
 
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionRead)
+@polling_limit
 async def get_submission(
     request: Request,
     submission_id: int,
@@ -78,6 +85,7 @@ async def get_submission(
 
 
 @router.post("/adaptive-submit", response_model=AdaptiveSubmitResponse, status_code=201)
+@standard_limit
 async def adaptive_submit(
     request: Request,
     payload: AdaptiveSubmitRequest,
@@ -87,6 +95,7 @@ async def adaptive_submit(
 
 
 @router.post("/generate-challenge", response_model=GenerateChallengeResponse, status_code=201)
+@llm_limit
 async def generate_challenge(
     request: Request,
     payload: GenerateChallengeRequest,

@@ -25,6 +25,10 @@ from slowapi.util import get_remote_address
 #: Limit for general-purpose routes (profile intake, status polling, etc.).
 STANDARD_LIMIT = "60/minute"
 
+#: Generous limit for high-frequency polling endpoints (submission status, etc.)
+#: that are expected to fire many requests per minute by design.
+POLLING_LIMIT = "300/minute"
+
 #: Tighter limit for LLM-heavy endpoints (blueprint generation, grading) where
 #: each request fans out into expensive model calls.
 LLM_LIMIT = "10/minute"
@@ -46,5 +50,8 @@ llm_limit = limiter.limit(LLM_LIMIT)
 #: Pre-built decorator applying :data:`WEBSOCKET_LIMIT`.
 websocket_limit = limiter.limit(WEBSOCKET_LIMIT)
 
+#: Pre-built decorator applying :data:`POLLING_LIMIT`.
+polling_limit = limiter.limit(POLLING_LIMIT)
 
-__all__ = ["limiter", "standard_limit", "llm_limit", "websocket_limit"]
+
+__all__ = ["limiter", "standard_limit", "llm_limit", "websocket_limit", "polling_limit"]
