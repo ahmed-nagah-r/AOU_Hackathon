@@ -197,4 +197,58 @@ export async function getSessionIntegritySummary(
   return (await response.json()) as SessionIntegritySnapshot;
 }
 
+export interface JudgeReviewListItem {
+  session_id: string;
+  assessment_id: string;
+  learner_name: string;
+  review_reason: string | null;
+  completed_at: string | null;
+}
+
+export interface JudgeReviewRead {
+  session_id: string;
+  assessment_id: string;
+  learner_name: string;
+  status: string;
+  review_status: string;
+  review_reason: string | null;
+  llm_judge_score: number | null;
+  narrative: string;
+  grade_result_count: number;
+}
+
+export async function listPendingJudgeReviews(
+  assessmentId?: string,
+): Promise<JudgeReviewListItem[]> {
+  const query = assessmentId
+    ? `?assessment_id=${encodeURIComponent(assessmentId)}`
+    : "";
+  const response = await adminFetch(
+    `/api/v1/admin/sessions/pending-review${query}`,
+  );
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as JudgeReviewListItem[];
+}
+
+export async function getJudgeReview(
+  sessionId: string,
+): Promise<JudgeReviewRead> {
+  const response = await adminFetch(
+    `/api/v1/admin/sessions/${sessionId}/judge-review`,
+  );
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as JudgeReviewRead;
+}
+
+export async function approveJudgeReview(
+  sessionId: string,
+): Promise<JudgeReviewRead> {
+  const response = await adminFetch(
+    `/api/v1/admin/sessions/${sessionId}/judge-review/approve`,
+    { method: "POST" },
+  );
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as JudgeReviewRead;
+}
+
 export { SessionExpiredError } from "@/lib/admin-auth";

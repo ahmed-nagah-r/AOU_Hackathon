@@ -265,7 +265,7 @@ async def list_sessions(
     db: AsyncSession = Depends(get_db),
     _admin: dict[str, Any] = Depends(get_current_admin),
 ) -> list[SessionListItem]:
-    """List completed sessions for an assessment (admin only).
+    """List completed and pending-review sessions for an assessment (admin only).
 
     Returns only non-sensitive fields for building a session picker. Scores,
     grading, and memory data are never exposed here — admins reach those via
@@ -285,7 +285,7 @@ async def list_sessions(
         select(AssessmentSession)
         .where(
             AssessmentSession.assessment_id == assessment_id,
-            AssessmentSession.status == "completed",
+            AssessmentSession.status.in_(("completed", "pending_review")),
         )
         .order_by(AssessmentSession.completed_at.desc())
     )

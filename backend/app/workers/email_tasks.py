@@ -220,24 +220,88 @@ def send_session_report_email(
     }
 
 
+def _celery_pipelines_enabled() -> bool:
+    from app.workers.pipeline_dispatch import celery_pipelines_enabled
+
+    return celery_pipelines_enabled()
+
+
+async def _run_post_completion_in_process(
+    session_id: str,
+    *,
+    learner_email: str | None,
+    admin_email: str | None,
+) -> None:
+    """Run judge->build->email chain in-process when Celery is disabled."""
+    from app.workers.report_tasks import (
+        build_session_radar_report,
+        run_session_judge_task,
+    )
+
+    judge_result = run_session_judge_task(session_id)
+    report_result = build_session_radar_report(judge_result)
+    send_session_report_email(
+        report_result,
+        learner_email=learner_email,
+        admin_email=admin_email,
+    )
+
+
+async def _run_finalize_in_process(
+    session_id: str,
+    *,
+    learner_email: str | None,
+    admin_email: str | None,
+) -> None:
+    """Run finalize->email chain in-process when Celery is disabled."""
+    from app.workers.report_tasks import finalize_approved_session_report
+
+    report_result = finalize_approved_session_report(session_id)
+    send_session_report_email(
+        report_result,
+        learner_email=learner_email,
+        admin_email=admin_email,
+    )
+
+
 def schedule_post_completion_pipeline(
     session_id: str,
     *,
     learner_email: str | None = None,
 ) -> None:
-    """Chain report build then email (called from complete_session)."""
+    """Chain judge->report->email. Falls back to in-process when Celery is off."""
     settings = get_settings()
     admin_email = settings.ADMIN_REPORT_EMAIL.strip() or None
-    judge = celery_app.signature("reports.run_session_judge", args=[session_id])
-    build = celery_app.signature("reports.build_session_radar")
-    email = celery_app.signature(
-        "reports.email_session_report",
-        kwargs={
-            "learner_email": learner_email,
-            "admin_email": admin_email,
-        },
+
+    if _celery_pipelines_enabled():
+        judge = celery_app.signature("reports.run_session_judge", args=[session_id])
+        build = celery_app.signature("reports.build_session_radar")
+        email = celery_app.signature(
+            "reports.email_session_report",
+            kwargs={
+                "learner_email": learner_email,
+                "admin_email": admin_email,
+            },
+        )
+        (judge | build | email).apply_async()
+        return
+
+    _logger.info(
+        "post_completion_pipeline_in_process",
+        session_id=session_id,
+        reason="CELERY_PIPELINES disabled",
     )
-    (judge | build | email).apply_async()
+    from app.core.background_tasks import schedule_background
+
+    schedule_background(
+        _run_post_completion_in_process(
+            session_id,
+            learner_email=learner_email,
+            admin_email=admin_email,
+        ),
+        key=f"post_completion:{session_id}",
+        force=True,
+    )
 
 
 def schedule_finalize_after_judge_approval(
@@ -245,21 +309,41 @@ def schedule_finalize_after_judge_approval(
     *,
     learner_email: str | None = None,
 ) -> None:
-    """Chain report build + email after admin approves a held judge review."""
+    """Chain report build + email after admin approval. In-process fallback."""
     settings = get_settings()
     admin_email = settings.ADMIN_REPORT_EMAIL.strip() or None
-    finalize = celery_app.signature(
-        "reports.finalize_approved_session",
-        args=[session_id],
+
+    if _celery_pipelines_enabled():
+        finalize = celery_app.signature(
+            "reports.finalize_approved_session",
+            args=[session_id],
+        )
+        email = celery_app.signature(
+            "reports.email_session_report",
+            kwargs={
+                "learner_email": learner_email,
+                "admin_email": admin_email,
+            },
+        )
+        (finalize | email).apply_async()
+        return
+
+    _logger.info(
+        "finalize_pipeline_in_process",
+        session_id=session_id,
+        reason="CELERY_PIPELINES disabled",
     )
-    email = celery_app.signature(
-        "reports.email_session_report",
-        kwargs={
-            "learner_email": learner_email,
-            "admin_email": admin_email,
-        },
+    from app.core.background_tasks import schedule_background
+
+    schedule_background(
+        _run_finalize_in_process(
+            session_id,
+            learner_email=learner_email,
+            admin_email=admin_email,
+        ),
+        key=f"finalize:{session_id}",
+        force=True,
     )
-    (finalize | email).apply_async()
 
 
 __all__ = [
