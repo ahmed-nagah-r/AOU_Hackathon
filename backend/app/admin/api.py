@@ -155,6 +155,8 @@ async def update_assessment(
         row.tool_config = json.dumps(payload.tool_config)
     if payload.status is not None:
         row.status = payload.status
+    if payload.cv_required is not None:
+        row.cv_required = payload.cv_required
     await db.commit()
     await db.refresh(row)
     return _to_assessment_read(row)
