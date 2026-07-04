@@ -102,7 +102,10 @@ export function useDiagramDriver(
       }
     })();
 
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      seeded.current = false;
+    };
   }, [sessionId, accessToken, skipBootstrap, initialPayload, initialQuestionIndex]);
 
   const submit = useCallback(
