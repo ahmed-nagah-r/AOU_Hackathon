@@ -2,7 +2,7 @@
 
 > Sprints Internship · Round 1
 
-An agentic assessment platform where the entire assessment runs as a single adaptive chat. An examiner agent — built on LangGraph — drives the session, invokes five specialised tools, adapts difficulty in real time, grades silently against rubrics, and delivers a verified five-dimension report with a radar chart.
+An agentic assessment platform where the entire assessment runs as a single adaptive chat. A LangGraph examiner agent drives the session, invokes five specialised tools, adapts difficulty in real time, grades silently against rubrics, and delivers a verified five-dimension radar report.
 
 ---
 
@@ -13,14 +13,16 @@ An agentic assessment platform where the entire assessment runs as a single adap
 | Backend API | FastAPI + WebSockets |
 | Agent / Orchestration | LangGraph (LangChain) |
 | LLM Abstraction | LiteLLM |
-| Database | PostgreSQL (async via SQLAlchemy) |
-| Background Workers | Celery + Redis |
+| Database | PostgreSQL 16 (async via SQLAlchemy + asyncpg) |
+| Background Workers | Celery 5 + Redis 7 |
 | Vector Store | Qdrant |
-| Speech-to-Text | Deepgram |
+| Speech-to-Text | Deepgram (via LiteLLM proxy) |
 | Code Sandbox | E2B |
-| Observability | Langfuse |
-| Frontend | Next.js 15 (App Router) + Tailwind CSS |
-| State Management | Zustand |
+| Observability | Langfuse + Prometheus |
+| Frontend | Next.js 15 (App Router) + React 19 |
+| Styling | Tailwind CSS 3.4 + Plus Jakarta Sans |
+| State Management | Zustand 5 |
+| Charts | Recharts |
 | Infrastructure | Docker + Docker Compose + Nginx |
 
 ---
@@ -29,37 +31,31 @@ An agentic assessment platform where the entire assessment runs as a single adap
 
 ### Prerequisites
 
-Install these once:
+- Docker Desktop (or Docker Engine + Compose)
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) — this is all you need to run everything
-
-That's it. PostgreSQL, Redis, and Qdrant all spin up automatically via Docker Compose.
-
-### Run the full stack
+### Quick Start
 
 ```bash
 # Clone the repo
-git clone https://github.com/YOUR_ORG/masaar-assessment-platform.git
-cd masaar-assessment-platform
+git clone https://github.com/MoHatemTC/adaptive-assessment-internship-round-1.git
+cd adaptive-assessment-internship-round-1
 
 # Set up environment variables
 cp .env.example .env
-# Open .env and fill in your API keys (LITELLM_API_KEY, DEEPGRAM_API_KEY, etc.)
+# Fill in API keys: LITELLM_API_KEY, DEEPGRAM_API_KEY, E2B_API_KEY, etc.
 
-# Start everything (with hot reload for development)
+# Start all services with hot reload
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API docs: http://localhost:8000/docs
+- **Frontend:** http://localhost:3000
+- **Backend API:** http://localhost:8000
+- **API Docs:** http://localhost:8000/docs
+- **Health Check:** http://localhost:8000/health
 
-### Common commands
+### Commands
 
 ```bash
-# Start all services
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up
-
 # Start in background
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 
@@ -69,17 +65,17 @@ docker compose down
 # Run backend tests
 docker compose exec backend pytest tests/ -v
 
-# Run a specific test file
-docker compose exec backend pytest tests/features/test_voice.py -v
-
-# Run database migrations
+# Run migrations
 docker compose exec backend alembic upgrade head
 
-# View backend logs
+# View logs
 docker compose logs backend -f
 
 # Rebuild after dependency changes
 docker compose build
+
+# Run Celery worker (separate profile)
+docker compose --profile worker up
 ```
 
 ---
@@ -87,42 +83,57 @@ docker compose build
 ## Project Structure
 
 ```
-masaar-assessment-platform/
-├── .github/                    # CI workflows + PR template
-├── nginx/                      # Reverse proxy config
+adaptive-assessment-internship-round-1/
 ├── backend/
 │   ├── app/
 │   │   ├── core/               # Kernel — READ ONLY
 │   │   ├── features/
-│   │   │   ├── voice/          # Voice interview tool
-│   │   │   ├── mcq/            # MCQ protocol tool
-│   │   │   ├── diagram/        # Diagram / image tool
-│   │   │   ├── camera/         # Camera interview tool
-│   │   │   └── code/           # E2B code execution tool
-│   │   ├── agent/              # LangGraph examiner agent
-│   │   ├── admin/              # Assessment configuration API
-│   │   ├── sessions/           # Session lifecycle API
-│   │   ├── proctoring/         # Integrity monitoring
-│   │   ├── reports/            # Scoring + report generation
-│   │   └── workers/            # Celery background tasks
-│   ├── migrations/             # Alembic migrations
-│   └── tests/                  # pytest test suite
+│   │   │   ├── voice/          # Voice interview with real-time STT
+│   │   │   ├── mcq/            # MCQ protocol with adaptive generation
+│   │   │   ├── diagram/        # SVG diagram interpretation
+│   │   │   ├── camera/         # Camera interview (stub)
+│   │   │   └── code/           # E2B sandbox code execution
+│   │   ├── agent/              # LangGraph examiner orchestrator
+│   │   ├── admin/              # Assessment CRUD + planner agent
+│   │   ├── sessions/           # Learner sign-in + lifecycle
+│   │   ├── proctoring/         # Multi-provider integrity monitoring
+│   │   ├── reports/            # Radar report + PDF generation
+│   │   ├── shared/             # Schemas, Qdrant, embedder, CV parser
+│   │   ├── workers/            # Celery background tasks
+│   │   └── evals/              # LLM-based G-Eval grading
+│   ├── migrations/             # Alembic (20 migration scripts)
+│   └── tests/
 ├── frontend/
 │   └── src/
-│       ├── app/                # Next.js App Router pages
+│       ├── app/                # App Router pages (landing, assessment, admin)
 │       ├── components/         # Shared UI + tool widgets
-│       ├── features/voice/     # VoiceRecorder component
-│       ├── hooks/              # Custom React hooks
-│       ├── store/              # Zustand state stores
-│       ├── lib/                # API + WebSocket clients
+│       ├── features/           # Per-tool drivers + chat framework
+│       ├── hooks/              # useVoiceRecorder, useProctoring, etc.
+│       ├── store/              # Zustand (chat, session, proctoring)
+│       ├── lib/                # API clients + WebSocket manager
 │       └── types/              # TypeScript definitions
-├── docs/                       # Architecture + API docs
-├── design/                     # Sprints design system
+├── docs/                       # Architecture, API, deployment docs
+├── design/                     # Design system assets
+├── nginx/                      # Reverse proxy config
 ├── docker-compose.yml          # Production compose
 └── docker-compose.dev.yml      # Dev overrides (hot reload)
 ```
 
-> **`app/core/` is the kernel.** It is READ-ONLY for all team members. Build on top of it, never modify it.
+> **`app/core/` is the kernel — READ ONLY.** Build on top of it, never modify it.
+
+---
+
+## Architecture Overview
+
+The platform uses a **routing-only examiner agent** design:
+
+1. **Planner Agent** converts an admin's free-text prompt into a structured `Blueprint` via LLM
+2. **Examiner Agent** (LangGraph) tracks per-tool progress silently — it never grades or generates
+3. **Each tool grades itself** through its own answer endpoint (silent grading — scores never exposed to the learner)
+4. **Adaptation Layer** scores 5 skill dimensions (Thinking, Soft, Work, Digital/AI, Growth) and selects next difficulty
+5. **Memory Agent** extracts evidence cards per question, persisted to Qdrant for recall
+6. **Session Judge** aggregates all grade results post-completion into a holistic score
+7. **Radar Report** generates a 5-dimension radar chart with PDF delivery via email
 
 ---
 
@@ -130,13 +141,11 @@ masaar-assessment-platform/
 
 | Feature | Branch | Owner |
 |---|---|---|
-| Voice interview tool | `voice-agent` | Karim |
-| MCQ protocol tool | `mcq-tool` | Malak |
-| Diagram / image tool | `viz-tool` | Abutaleb |
-| Camera interview tool | `avatar-tool` | Sherif |
-| E2B code execution tool | `coding-tool` | Nagah |
-
----
+| Voice interview | `voice-agent` | Karim |
+| MCQ protocol | `mcq-tool` | Malak |
+| Diagram / image | `viz-tool` | Abutaleb |
+| Camera interview | `avatar-tool` | Sherif |
+| Code execution | `coding-tool` | Nagah |
 
 ## Branch Strategy
 
@@ -149,23 +158,42 @@ main          ← demo-ready, receives PRs from all feature branches
   └── coding-tool
 ```
 
-Each team member works on their assigned branch and opens a Pull Request directly into main when their slice is complete.
+Each team member works on their assigned branch and opens a PR into `main` when complete.
 
 ---
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` and fill in values. Never commit a real `.env` file.
+Copy `.env.example` to `.env` and fill in values. **Never commit a real `.env` file.**
 
 | Variable | Description |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string (pre-filled for Docker) |
-| `REDIS_URL` | Redis connection string (pre-filled for Docker) |
-| `LITELLM_API_KEY` | API key for LLM calls |
-| `DEEPGRAM_API_KEY` | Speech-to-text (voice tool) |
-| `QDRANT_URL` | Vector store URL (pre-filled for Docker) |
-| `LANGFUSE_PUBLIC_KEY` | Observability tracing |
-| `E2B_API_KEY` | Code sandbox (E2B tool) |
+| `DATABASE_URL` | PostgreSQL (Supabase) connection string |
+| `REDIS_URL` | Redis connection string |
+| `LITELLM_API_KEY` | LLM proxy key (Sprints proxy) |
+| `LITELLM_MODEL` | Model name (default: `openai/FW-Kimi-K2.6`) |
+| `DEEPGRAM_API_KEY` | Speech-to-text for voice tool |
+| `QDRANT_URL` | Vector store URL (Qdrant Cloud) |
+| `QDRANT_API_KEY` | Vector store API key |
+| `LANGFUSE_PUBLIC_KEY` | Langfuse observability |
+| `E2B_API_KEY` | Code sandbox API key |
+| `RESEND_API_KEY` | Email delivery for PDF reports |
+| `ADMIN_USERNAME` | Admin panel login |
+| `ADMIN_PASSWORD` | Admin panel login |
+| `CELERY_PIPELINES` | Enable async post-answer pipelines |
+
+---
+
+## Proctoring
+
+The platform includes real-time proctoring with:
+
+- **Identity verification** via national ID card image + live selfie (VLM / HuggingFace ArcFace / Azure)
+- **Camera analysis** — VLM-driven frame analysis for violations
+- **Audio analysis** — microphone signal metrics
+- **Event batching** — frontend sends integrity events in batches
+- **Severity scoring** — configurable thresholds per check type
+- **Session flagging** — automatic when severity exceeds threshold
 
 ---
 
