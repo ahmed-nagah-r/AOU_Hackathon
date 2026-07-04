@@ -1,9 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { HeroChat } from "@/features/home/HeroChat";
+import { useAssessmentLinkInput } from "@/hooks/useAssessmentLinkInput";
+import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { getDimensions, type DimensionInfo } from "@/lib/session-api";
 
 const DIMENSION_ICONS: Record<string, string> = {
@@ -25,6 +27,11 @@ const FALLBACK_DIMENSIONS: DimensionInfo[] = [
 export default function HomePage() {
   const [dimensions, setDimensions] = useState<DimensionInfo[]>([]);
   const [dimensionsLoading, setDimensionsLoading] = useState(true);
+  const assessmentLink = useAssessmentLinkInput();
+
+  const howItWorks = useScrollReveal();
+  const dimensionsSection = useScrollReveal();
+  const toolsSection = useScrollReveal();
 
   useEffect(() => {
     let cancelled = false;
@@ -69,9 +76,12 @@ export default function HomePage() {
             >
               Tools
             </Link>
-            <button className="rounded-lg bg-primary px-6 py-2 text-label-md text-on-primary shadow-sm transition-colors hover:bg-primary-hover">
+            <Link
+              href="/get-started"
+              className="rounded-lg bg-primary px-6 py-2 text-label-md text-on-primary shadow-sm transition-colors hover:bg-primary-hover"
+            >
               Get Started
-            </button>
+            </Link>
           </nav>
         </div>
       </header>
@@ -86,31 +96,49 @@ export default function HomePage() {
             Masaar dynamically adjusts difficulty in real-time, probing deeper
             into a candidate&apos;s potential through adaptive questioning.
           </p>
-          <div className="flex flex-col gap-sm sm:flex-row">
-            <button className="flex h-11 items-center justify-center rounded-lg bg-primary px-8 text-label-lg text-on-primary shadow-sm transition-colors hover:bg-primary-hover">
+          <div className="flex flex-col items-center gap-sm sm:flex-row sm:items-start">
+            <Link
+              href="/admin"
+              className="flex h-11 items-center justify-center rounded-lg bg-primary px-8 text-label-lg text-on-primary shadow-sm transition-colors hover:bg-primary-hover"
+            >
               Create Assessment
-            </button>
-            <button className="flex h-11 items-center justify-center rounded-lg border border-primary bg-transparent px-8 text-label-lg text-primary transition-colors hover:bg-surface-accent">
-              Start Assessment
-            </button>
+            </Link>
+            <div className="flex flex-col items-start gap-1">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="Paste your assessment link..."
+                  value={assessmentLink.value}
+                  onChange={(e) => assessmentLink.handleChange(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && assessmentLink.handleGo()}
+                  className="h-11 w-64 rounded-lg border border-border-base bg-surface px-4 text-body-sm text-on-surface placeholder-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+                <button
+                  onClick={assessmentLink.handleGo}
+                  className="flex h-11 items-center justify-center rounded-lg border border-primary bg-transparent px-5 text-label-md text-primary transition-colors hover:bg-surface-muted"
+                >
+                  Go
+                </button>
+              </div>
+              {assessmentLink.error && (
+                <p className="text-label-sm text-error">{assessmentLink.error}</p>
+              )}
+            </div>
           </div>
-          <div className="relative mt-section aspect-[21/9] w-full max-w-5xl overflow-hidden rounded-xl border border-border-base bg-surface-container-lowest shadow-[0_4px_40px_rgba(0,0,0,0.08)]">
-            <Image
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCkY96THvFZ5Zy9osSXvKDNbZKXBD_4ZLShZP7tj5gFPC6Kp7jE5sLqH5vO1s0hpjWTZuTsWstTVoHC-4roK1JbIqZpt92tCK2R3FgqJ_eIHjwyRa4kU2hu8-fak60h26shVWY7fNBH1RkHc5iBjjZDAXG-l9L_Mu5pbP4zywDECUnBOGTvBNweZVhwrEBeqcFq0H5nX-o3sPxIjopd-q4yJ6rWI5hleKLMXOuTCear5nOseBsGEOxil5i3mquHeLO89DpTJ23XlLI"
-              alt="A clean, professional UI mockup of a product chat interface for a SaaS platform called Masaar."
-              fill
-              className="object-cover"
-              sizes="(max-width: 1280px) 100vw, 1280px"
-            />
+          <div className="mt-section w-full max-w-5xl">
+            <HeroChat />
           </div>
         </section>
 
         {/* HOW IT WORKS */}
         <section
           id="how-it-works"
+          ref={howItWorks.ref}
           className="mx-auto max-w-7xl border-t border-border-base px-8 py-section"
         >
-          <div className="mb-xl text-center">
+          <div
+            className={`reveal mb-xl text-center ${howItWorks.visible ? "visible" : ""}`}
+          >
             <h2 className="text-headline-lg tracking-tight text-on-surface">
               How It Works
             </h2>
@@ -121,7 +149,9 @@ export default function HomePage() {
           <div className="relative grid grid-cols-1 gap-gutter md:grid-cols-3">
             <div className="absolute left-1/6 right-1/6 top-12 z-0 hidden h-[1px] bg-border-base md:block" />
             {/* Step 1 */}
-            <div className="relative z-10 flex flex-col items-center rounded-xl border border-border-base bg-surface-container-lowest p-md text-center shadow-sm">
+            <div
+              className={`reveal reveal-delay-1 relative z-10 flex flex-col items-center rounded-xl border border-border-base bg-surface-container-lowest p-md text-center shadow-sm ${howItWorks.visible ? "visible" : ""}`}
+            >
               <div className="mb-sm flex h-16 w-16 items-center justify-center rounded-full border border-border-base bg-surface-accent text-primary shadow-sm">
                 <span
                   className="material-symbols-outlined text-[32px]"
@@ -138,7 +168,9 @@ export default function HomePage() {
               </p>
             </div>
             {/* Step 2 */}
-            <div className="relative z-10 flex flex-col items-center rounded-xl border border-border-base bg-surface-container-lowest p-md text-center shadow-sm">
+            <div
+              className={`reveal reveal-delay-2 relative z-10 flex flex-col items-center rounded-xl border border-border-base bg-surface-container-lowest p-md text-center shadow-sm ${howItWorks.visible ? "visible" : ""}`}
+            >
               <div className="mb-sm flex h-16 w-16 items-center justify-center rounded-full border border-border-base bg-surface-accent text-primary shadow-sm">
                 <span
                   className="material-symbols-outlined text-[32px]"
@@ -155,7 +187,9 @@ export default function HomePage() {
               </p>
             </div>
             {/* Step 3 */}
-            <div className="relative z-10 flex flex-col items-center rounded-xl border border-border-base bg-surface-container-lowest p-md text-center shadow-sm">
+            <div
+              className={`reveal reveal-delay-3 relative z-10 flex flex-col items-center rounded-xl border border-border-base bg-surface-container-lowest p-md text-center shadow-sm ${howItWorks.visible ? "visible" : ""}`}
+            >
               <div className="mb-sm flex h-16 w-16 items-center justify-center rounded-full border border-border-base bg-surface-accent text-primary shadow-sm">
                 <span
                   className="material-symbols-outlined text-[32px]"
@@ -177,9 +211,12 @@ export default function HomePage() {
         {/* DIMENSIONS ANALYZED */}
         <section
           id="dimensions"
+          ref={dimensionsSection.ref}
           className="mx-auto max-w-7xl border-t border-border-base bg-surface-container-low/30 px-8 py-section"
         >
-          <div className="mb-xl">
+          <div
+            className={`reveal mb-xl ${dimensionsSection.visible ? "visible" : ""}`}
+          >
             <h2 className="text-headline-lg tracking-tight text-on-surface">
               Dimensions Analyzed
             </h2>
@@ -187,15 +224,16 @@ export default function HomePage() {
               Comprehensive evaluation across five key vectors.
             </p>
           </div>
-          <div className="hide-scrollbar flex snap-x snap-mandatory gap-sm overflow-x-auto pb-8">
+          <div className="grid grid-cols-1 gap-sm sm:grid-cols-2 lg:grid-cols-5">
             {dimensionsLoading
               ? null
-              : dimensions.map((dim) => (
+              : dimensions.map((dim, index) => (
                   <DimensionCard
                     key={dim.name}
                     icon={DIMENSION_ICONS[dim.name] ?? "psychology"}
                     title={dim.label}
                     description={dim.description}
+                    className={`reveal reveal-delay-${Math.min(index + 1, 5)} ${dimensionsSection.visible ? "visible" : ""}`}
                   />
                 ))}
           </div>
@@ -204,9 +242,12 @@ export default function HomePage() {
         {/* TOOLS */}
         <section
           id="tools"
+          ref={toolsSection.ref}
           className="mx-auto max-w-7xl border-t border-border-base px-8 py-section"
         >
-          <div className="mb-xl text-center">
+          <div
+            className={`reveal mb-xl text-center ${toolsSection.visible ? "visible" : ""}`}
+          >
             <h2 className="text-headline-lg tracking-tight text-on-surface">
               Assessment Tools
             </h2>
@@ -219,21 +260,25 @@ export default function HomePage() {
               icon="list_alt"
               title="MCQ"
               description="Objectively scored multiple-choice questions dynamically adjusted for difficulty."
+              className={`reveal reveal-delay-1 ${toolsSection.visible ? "visible" : ""}`}
             />
             <ToolCard
               icon="mic"
               title="Voice Interview"
               description="Verbal responses analyzed for clarity, depth, and communication style."
+              className={`reveal reveal-delay-2 ${toolsSection.visible ? "visible" : ""}`}
             />
             <ToolCard
               icon="account_tree"
               title="Diagram"
               description="Visual reasoning and structural analysis tasks to evaluate systemic thinking."
+              className={`reveal reveal-delay-3 ${toolsSection.visible ? "visible" : ""}`}
             />
             <ToolCard
               icon="terminal"
               title="Code Execution"
               description="Sandboxed coding challenges for verified technical proficiency evaluation."
+              className={`reveal reveal-delay-4 ${toolsSection.visible ? "visible" : ""}`}
             />
           </div>
         </section>
@@ -268,13 +313,17 @@ function DimensionCard({
   icon,
   title,
   description,
+  className = "",
 }: {
   icon: string;
   title: string;
   description: string;
+  className?: string;
 }) {
   return (
-    <div className="min-w-[280px] flex-1 snap-start rounded-[24px] border border-border-base bg-surface-container-lowest p-md shadow-sm transition-transform duration-300 hover:-translate-y-1">
+    <div
+      className={`rounded-[24px] border border-border-base bg-surface-container-lowest p-md shadow-sm transition-transform duration-300 hover:-translate-y-1 ${className}`}
+    >
       <div className="mb-sm flex h-10 w-10 items-center justify-center rounded-lg bg-surface-accent text-primary">
         <span
           className="material-symbols-outlined"
@@ -293,13 +342,17 @@ function ToolCard({
   icon,
   title,
   description,
+  className = "",
 }: {
   icon: string;
   title: string;
   description: string;
+  className?: string;
 }) {
   return (
-    <div className="group flex flex-col rounded-[24px] border border-border-base bg-surface-container-lowest p-md shadow-sm">
+    <div
+      className={`group flex flex-col rounded-[24px] border border-border-base bg-surface-container-lowest p-md shadow-sm ${className}`}
+    >
       <div className="mb-sm flex items-center gap-xs">
         <span
           className="material-symbols-outlined text-primary transition-transform group-hover:scale-110"
