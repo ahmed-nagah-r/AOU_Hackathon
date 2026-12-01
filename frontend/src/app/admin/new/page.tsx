@@ -8,6 +8,12 @@ import {
   createAssessment,
   generateBlueprint,
 } from "@/lib/admin-api";
+import {
+  GREEN_SKILLS_PRESET,
+  LanguageToggle,
+  useI18n,
+  type Locale,
+} from "@/lib/i18n";
 
 const TOOLS: { key: string; label: string }[] = [
   { key: "mcq", label: "MCQ" },
@@ -17,19 +23,29 @@ const TOOLS: { key: string; label: string }[] = [
 ];
 
 export default function AdminNewPage() {
+  const { t, locale } = useI18n();
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [learnerLanguage, setLearnerLanguage] = useState<Locale>("en");
   const [selected, setSelected] = useState<Record<string, boolean>>({
     mcq: true,
-    voice: false,
-    diagram: false,
-    code: false,
+    voice: true,
+    diagram: true,
+    code: true,
   });
   const [cvRequired, setCvRequired] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BlueprintGenerateResponse | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const applyGreenPreset = () => {
+    const preset = GREEN_SKILLS_PRESET[locale];
+    setTitle(preset.title);
+    setPrompt(preset.prompt);
+    setLearnerLanguage(locale);
+    setSelected({ mcq: true, voice: true, diagram: true, code: true });
+  };
 
   const toggle = (key: string) =>
     setSelected((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -41,9 +57,14 @@ export default function AdminNewPage() {
       setError(null);
       setResult(null);
       try {
+        const languageTag =
+          learnerLanguage === "ar" ? "[language:ar] " : "[language:en] ";
+        const finalPrompt = prompt.trim().startsWith("[language:")
+          ? prompt.trim()
+          : `${languageTag}${prompt.trim()}`;
         const created = await createAssessment({
           title: title.trim(),
-          prompt: prompt.trim(),
+          prompt: finalPrompt,
           tool_config: selected,
           cv_required: cvRequired,
         });
@@ -55,7 +76,7 @@ export default function AdminNewPage() {
         setLoading(false);
       }
     },
-    [title, prompt, selected, cvRequired],
+    [title, prompt, selected, cvRequired, learnerLanguage],
   );
 
   const shareUrl =
@@ -73,17 +94,57 @@ export default function AdminNewPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-6 px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-semibold text-[#1F2430]">New assessment</h1>
-        <p className="mt-1 text-sm text-[#1F2430]/70">
-          Describe what to test and pick tools. The planner builds the blueprint.
-        </p>
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-[#1F2430]">
+            {t("newAssessment")}
+          </h1>
+          <LanguageToggle />
+        </div>
+        <p className="text-sm text-[#1F2430]/70">{t("greenSkillsBlurb")}</p>
+        <button
+          type="button"
+          onClick={applyGreenPreset}
+          className="rounded-lg border border-[#004EFF] bg-[#E6EEFF] px-4 py-2 text-sm font-medium text-[#004EFF]"
+        >
+          {t("useGreenPreset")}
+        </button>
       </header>
 
       {!result && (
         <form onSubmit={handleSubmit} className="space-y-5">
+          <fieldset className="space-y-2">
+            <legend className="mb-1 text-sm font-medium text-[#1F2430]">
+              {t("learnerLanguage")}
+            </legend>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setLearnerLanguage("en")}
+                className={`rounded-lg border px-4 py-2 text-sm ${
+                  learnerLanguage === "en"
+                    ? "border-[#004EFF] bg-[#CCE0FF] text-[#004EFF]"
+                    : "border-[#D8DDF0] bg-white"
+                }`}
+              >
+                {t("english")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLearnerLanguage("ar")}
+                className={`rounded-lg border px-4 py-2 text-sm ${
+                  learnerLanguage === "ar"
+                    ? "border-[#004EFF] bg-[#CCE0FF] text-[#004EFF]"
+                    : "border-[#D8DDF0] bg-white"
+                }`}
+              >
+                {t("arabic")}
+              </button>
+            </div>
+          </fieldset>
+
           <label className="block text-sm text-[#1F2430]">
-            <span className="mb-1 block font-medium">Title</span>
+            <span className="mb-1 block font-medium">{t("title")}</span>
             <input
               type="text"
               value={title}
@@ -95,7 +156,7 @@ export default function AdminNewPage() {
 
           <label className="block text-sm text-[#1F2430]">
             <span className="mb-1 block font-medium">
-              What should this assessment test?
+              {t("assessmentPrompt")}
             </span>
             <textarea
               value={prompt}
@@ -176,7 +237,7 @@ export default function AdminNewPage() {
             disabled={loading}
             className="rounded-lg bg-[#004EFF] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#3374FF] disabled:opacity-50"
           >
-            {loading ? "Generating…" : "Create & Generate Blueprint"}
+            {loading ? "…" : t("create")}
           </button>
         </form>
       )}

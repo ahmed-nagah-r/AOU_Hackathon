@@ -25,6 +25,7 @@ from app.core.llm import get_llm_with_tracing, llm_invoke_config
 from app.core.tracing import LangfuseTraceContext
 from app.core.logging import get_logger
 from app.core.metrics import record_llm_call
+from app.shared.language import detect_language_from_prompt, normalize_language
 from app.shared.schemas.blueprint import Blueprint
 
 logger = get_logger(__name__)
@@ -50,7 +51,8 @@ Required JSON shape:
   },
   "skill_dimensions": ["thinking", "soft", "work", "digital_ai", "growth"],
   "total_questions": int,
-  "session_time_limit_seconds": null
+  "session_time_limit_seconds": null,
+  "language": "en|ar"
 }
 
 Include one "tools" entry per tool, keyed exactly: "mcq", "voice", "diagram",
@@ -68,6 +70,9 @@ Rules:
   in seconds (e.g. code 600, mcq 120, diagram 300, voice 180). Use null only when
   the tool should have no per-question timer.
 - For voice: prefer 120-300 seconds per question when enabled.
+- language: "ar" when the admin asks for Arabic / العربية, otherwise "en".
+  When language is "ar", write title and description in Modern Standard Arabic
+  and keep the theme (e.g. sustainability / green skills) explicit in description.
 """.strip()
 
 
@@ -109,12 +114,14 @@ def _parse_blueprint_content(raw_content: object) -> str:
 async def run_planner(
     admin_prompt: str,
     tools_enabled: list[str],
+    language: str | None = None,
 ) -> Blueprint:
     """Generate a structured assessment blueprint from an admin's description.
 
     Args:
         admin_prompt: Free-text description of what the assessment should test.
         tools_enabled: Tool names to enable, e.g. ``["mcq", "voice"]``.
+        language: Optional ``en`` / ``ar`` override for learner-facing content.
 
     Returns:
         A validated :class:`~app.shared.schemas.blueprint.Blueprint`.
@@ -129,10 +136,14 @@ async def run_planner(
     if hasattr(llm, "temperature"):
         llm.temperature = 0.0
 
+    resolved_language = normalize_language(
+        language or detect_language_from_prompt(admin_prompt)
+    )
     user_message = (
         f"Admin description: {admin_prompt}\n"
         f"Enable these tools only: {', '.join(tools_enabled)}\n"
-        f"Disable all other tools (set enabled: false, question_count: 0)."
+        f"Disable all other tools (set enabled: false, question_count: 0).\n"
+        f"Set language to \"{resolved_language}\"."
     )
 
     start = time.perf_counter()
@@ -168,19 +179,25 @@ async def run_planner(
         for cfg in blueprint.tools.values()
         if cfg.enabled and cfg.question_count > 0
     )
+    updates: dict = {}
     if blueprint.total_questions != enabled_total:
         logger.warning(
             "planner_total_questions_adjusted",
             reported=blueprint.total_questions,
             computed=enabled_total,
         )
-        blueprint = blueprint.model_copy(update={"total_questions": enabled_total})
+        updates["total_questions"] = enabled_total
+    if normalize_language(blueprint.language) != resolved_language:
+        updates["language"] = resolved_language
+    if updates:
+        blueprint = blueprint.model_copy(update=updates)
 
     logger.info(
         "blueprint_generated",
         title=blueprint.title,
         tools=blueprint.enabled_tools(),
         total_questions=blueprint.total_questions,
+        language=blueprint.language,
     )
     return blueprint
 

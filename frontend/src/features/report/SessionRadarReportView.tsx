@@ -13,12 +13,31 @@ export interface SessionRadarReportViewProps {
   sessionId: string;
   title?: string;
   accessToken?: string;
+  /** Retry while the post-completion judge pipeline is still running. */
+  pollWhilePending?: boolean;
+}
+
+const POLL_INTERVAL_MS = 2500;
+const POLL_ATTEMPTS = 24;
+
+function isRetryableReportError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("not completed") ||
+    lower.includes("not ready") ||
+    lower.includes("pending") ||
+    lower.includes("404") ||
+    lower.includes("409") ||
+    lower.includes("425") ||
+    lower.includes("503")
+  );
 }
 
 export function SessionRadarReportView({
   sessionId,
   title = "Your skill profile",
   accessToken,
+  pollWhilePending = false,
 }: SessionRadarReportViewProps) {
   const [report, setReport] = useState<SessionRadarReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,22 +45,45 @@ export function SessionRadarReportView({
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async (attempt: number) => {
       try {
         const loaded = await getSessionRadarReport(sessionId, { accessToken });
-        if (!cancelled) setReport(loaded);
+        if (cancelled) return;
+        setReport(loaded);
+        setError(null);
+        setLoading(false);
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load report");
+        if (cancelled) return;
+        const message =
+          err instanceof Error ? err.message : "Failed to load report";
+        const canRetry =
+          pollWhilePending &&
+          attempt < POLL_ATTEMPTS &&
+          isRetryableReportError(message);
+        if (canRetry) {
+          setLoading(true);
+          setError(null);
+          timer = setTimeout(() => {
+            void load(attempt + 1);
+          }, POLL_INTERVAL_MS);
+          return;
         }
-      } finally {
-        if (!cancelled) setLoading(false);
+        setError(message);
+        setLoading(false);
       }
-    })();
+    };
+
+    setLoading(true);
+    setError(null);
+    void load(1);
+
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [sessionId, accessToken]);
+  }, [sessionId, accessToken, pollWhilePending]);
 
   if (loading) {
     return <p className="text-sm text-neutral/70">Generating your report…</p>;

@@ -65,10 +65,11 @@ prd.md
 Cursor.md
 .cursor/
 
-# -- graphify files --
+# -- graphify / archify local artifacts --
 graphify.md
 .graphify/
 graphify-out/
+.archify/
 
 # ── uv (for local tests) ──────────────────────────────────────────────
 uv.lock

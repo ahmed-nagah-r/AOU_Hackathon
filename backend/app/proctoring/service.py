@@ -590,9 +590,19 @@ async def verify_identity(
             message="identity already verified for this session",
         )
 
+    # Prefer the national ID uploaded at sign-in over any client-supplied
+    # reference. The verify UI historically sent the webcam frame twice, which
+    # made identity always pass when the face provider was available.
+    reference_b64 = (session.id_card_image_b64 or "").strip() or payload.reference_image_b64
+    if not reference_b64.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="national ID image is required for identity verification",
+        )
+
     try:
         match = await face_provider.compare(
-            payload.reference_image_b64,
+            reference_b64,
             payload.live_capture_b64,
         )
     except ValueError as exc:

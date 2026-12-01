@@ -6,8 +6,8 @@ Owner: Karim · Branch: `voice-agent`
 
 The voice tool runs a **time-boxed, adaptive voice interview** end to end. A
 learner is asked a question, records a spoken answer that is streamed over a
-WebSocket and transcribed in real time (Azure Whisper via the Sprints LiteLLM
-proxy), and on completion the backend silently grades the transcript, extracts
+WebSocket and transcribed in real time (Whisper via LiteLLM, e.g. Groq
+`groq/whisper-large-v3`), and on completion the backend silently grades the transcript, extracts
 an evidence memory card, aggregates the learner's skill-dimension estimates, and
 generates the **next** question at a difficulty matched to demonstrated mastery.
 The learner only ever sees the next question — no scores, no correctness, no

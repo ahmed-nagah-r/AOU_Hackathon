@@ -42,6 +42,8 @@ Use this context to calibrate question difficulty and topic relevance.
     else:
         cv_hint = ""
 
+    from app.shared.language import language_instruction
+
     return f"""
 Generate exactly ONE SVG diagram question for an adaptive assessment.
 
@@ -54,6 +56,7 @@ Learner profile:
 Admin / blueprint configuration:
 {json.dumps(admin_config or {}, ensure_ascii=False)}
 {cv_hint}
+{language_instruction((admin_config or {}).get("language"))}
 Rules:
 - The question must match the adaptive context.
 - Difficulty must be one of: beginner, intermediate, advanced.

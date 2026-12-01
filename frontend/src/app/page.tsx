@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { HeroChat } from "@/features/home/HeroChat";
 import { useAssessmentLinkInput } from "@/hooks/useAssessmentLinkInput";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
+import { LanguageToggle, useI18n } from "@/lib/i18n";
 import { getDimensions, type DimensionInfo } from "@/lib/session-api";
 
 const DIMENSION_ICONS: Record<string, string> = {
@@ -25,6 +26,7 @@ const FALLBACK_DIMENSIONS: DimensionInfo[] = [
 ];
 
 export default function HomePage() {
+  const { t } = useI18n();
   const [dimensions, setDimensions] = useState<DimensionInfo[]>([]);
   const [dimensionsLoading, setDimensionsLoading] = useState(true);
   const assessmentLink = useAssessmentLinkInput();
@@ -55,14 +57,15 @@ export default function HomePage() {
       <header className="fixed top-0 z-50 w-full border-b border-border-base bg-surface/80 backdrop-blur-md transition-colors duration-200">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-8">
           <span className="text-headline-md tracking-tight text-primary">
-            Masaar
+            {t("appName")}
           </span>
           <nav className="hidden items-center gap-6 md:flex">
+            <LanguageToggle />
             <Link
               href="#how-it-works"
               className="text-label-md text-on-surface-variant transition-colors hover:text-primary"
             >
-              How it works
+              {t("howItWorks")}
             </Link>
             <Link
               href="#dimensions"
@@ -71,16 +74,16 @@ export default function HomePage() {
               Dimensions
             </Link>
             <Link
-              href="#tools"
+              href="#green-skills"
               className="text-label-md text-on-surface-variant transition-colors hover:text-primary"
             >
-              Tools
+              {t("greenSkills")}
             </Link>
             <Link
               href="/get-started"
               className="rounded-lg bg-primary px-6 py-2 text-label-md text-on-primary shadow-sm transition-colors hover:bg-primary-hover"
             >
-              Get Started
+              {t("getStarted")}
             </Link>
           </nav>
         </div>
@@ -90,11 +93,10 @@ export default function HomePage() {
         {/* HERO */}
         <section className="mx-auto flex max-w-7xl flex-col items-center px-8 pb-section pt-section text-center">
           <h1 className="mb-md max-w-4xl text-headline-display tracking-tight text-on-surface">
-            Adaptive Assessments Powered by Intelligent AI
+            {t("tagline")}
           </h1>
           <p className="mb-lg max-w-2xl text-body-lg text-on-surface-variant">
-            Masaar dynamically adjusts difficulty in real-time, probing deeper
-            into a candidate&apos;s potential through adaptive questioning.
+            {t("greenSkillsBlurb")}
           </p>
           <div className="flex flex-col items-center gap-sm sm:flex-row sm:items-start">
             <Link
@@ -282,25 +284,45 @@ export default function HomePage() {
             />
           </div>
         </section>
+
+        <section
+          id="green-skills"
+          className="mx-auto max-w-7xl px-8 pb-section"
+        >
+          <div className="rounded-[24px] border border-primary/20 bg-primary-20/40 p-md md:p-lg">
+            <h2 className="text-headline-lg tracking-tight text-on-surface">
+              {t("greenSkills")}
+            </h2>
+            <p className="mt-xs max-w-3xl text-body-md text-on-surface-variant">
+              {t("greenSkillsBlurb")}
+            </p>
+            <Link
+              href="/admin/new"
+              className="mt-md inline-flex rounded-lg bg-primary px-6 py-2 text-label-md text-on-primary shadow-sm transition-colors hover:bg-primary-hover"
+            >
+              {t("useGreenPreset")}
+            </Link>
+          </div>
+        </section>
       </main>
 
       <footer className="w-full border-t border-border-base bg-surface-container-lowest py-lg">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-sm px-8 text-center md:flex-row md:justify-between md:text-left">
           <p className="text-body-sm font-medium text-on-surface-variant">
-            Masaar &mdash; Adaptive Assessment Platform
+            {t("appName")} &mdash; {t("tagline")}
           </p>
           <div className="flex gap-sm">
             <Link
-              href="#"
+              href="/get-started"
               className="text-label-sm text-outline transition-colors hover:text-primary"
             >
-              Privacy
+              {t("privacy")}
             </Link>
             <Link
-              href="#"
+              href="/get-started"
               className="text-label-sm text-outline transition-colors hover:text-primary"
             >
-              Terms
+              {t("terms")}
             </Link>
           </div>
         </div>

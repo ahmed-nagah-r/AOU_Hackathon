@@ -43,9 +43,19 @@ from app.features.code.schemas import (
     TestCaseDTO,
     TestCaseRead,
 )
-from app.sessions.models import GradeResult
+from app.sessions.models import AssessmentSession, GradeResult
 from app.shared.schemas.memory import DimensionScore
 from app.workers.pipeline_dispatch import celery_pipelines_enabled
+
+
+def _parse_learner_profile(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _test_case_to_dto(tc: TestCase) -> TestCaseDTO:
@@ -222,12 +232,30 @@ async def generate_challenge(
 
     previous_titles = await _session_challenge_titles(db, payload.session_id)
     language = normalize_language(payload.language)
+    session = await db.get(AssessmentSession, payload.session_id)
+    learner_profile = _parse_learner_profile(
+        session.learner_profile_json if session is not None else None
+    )
+    from app.admin.models import Assessment
+
+    assessment = await db.get(Assessment, payload.assessment_id)
+    if assessment is not None and assessment.blueprint_json:
+        try:
+            blueprint = json.loads(assessment.blueprint_json)
+        except json.JSONDecodeError:
+            blueprint = {}
+        if isinstance(blueprint, dict) and blueprint.get("language"):
+            learner_profile = {
+                **learner_profile,
+                "language": blueprint.get("language"),
+            }
     try:
         spec = await llm_generation.generate_challenge_spec(
             contract=contract,
             assessment_id=payload.assessment_id,
             language=language,
             previous_titles=previous_titles,
+            learner_profile=learner_profile,
         )
     except grading.LLMGradingUnavailable as exc:
         raise HTTPException(

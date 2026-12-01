@@ -12,7 +12,11 @@ services:
     build: ./backend
     env_file: .env
     depends_on:
+      db:
+        condition: service_healthy
       redis:
+        condition: service_started
+      qdrant:
         condition: service_started
     volumes:
       - ./backend:/app
@@ -26,8 +30,10 @@ services:
     command: celery -A app.workers.celery_app worker --loglevel=info
     env_file: .env
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - ./backend:/app
     restart: unless-stopped
@@ -54,7 +60,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      # Host 5433 avoids clashing with a local Postgres already on 5432.
+      # Containers still reach this service at db:5432 on the Compose network.
+      - "5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
@@ -68,5 +76,15 @@ services:
       - "6379:6379"
     restart: unless-stopped
 
+  qdrant:
+    image: qdrant/qdrant:v1.14.1
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  qdrant_data:

@@ -3,25 +3,30 @@
 import Link from "next/link";
 
 import { useAssessmentLinkInput } from "@/hooks/useAssessmentLinkInput";
+import { LanguageToggle, useI18n } from "@/lib/i18n";
 
 export default function GetStartedPage() {
   const assessmentLink = useAssessmentLinkInput();
+  const { t } = useI18n();
 
   return (
     <main className="flex min-h-screen flex-col bg-surface px-8 py-lg">
-      <Link
-        href="/"
-        className="text-label-md text-on-surface-variant transition-colors hover:text-primary"
-      >
-        &larr; Back to home
-      </Link>
+      <div className="flex items-center justify-between gap-4">
+        <Link
+          href="/"
+          className="text-label-md text-on-surface-variant transition-colors hover:text-primary"
+        >
+          &larr; {t("backHome")}
+        </Link>
+        <LanguageToggle />
+      </div>
 
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center py-section text-center">
         <h1 className="mb-xs text-headline-lg tracking-tight text-on-surface">
-          How are you using Masaar?
+          {t("getStarted")}
         </h1>
         <p className="mb-xl text-body-md text-on-surface-variant">
-          Choose your path to continue
+          {t("tagline")}
         </p>
 
         <div className="grid w-full grid-cols-1 gap-gutter text-left sm:grid-cols-2">
@@ -36,16 +41,16 @@ export default function GetStartedPage() {
               </span>
             </div>
             <h2 className="mb-xs text-title-md text-primary">
-              I&apos;m creating an assessment
+              {t("creating")}
             </h2>
             <p className="mb-sm text-body-sm text-on-surface-variant">
-              Set up and manage adaptive assessments for your team
+              {t("greenSkillsBlurb")}
             </p>
             <Link
               href="/admin"
               className="mt-auto flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-label-md text-on-primary shadow-sm transition-colors hover:bg-primary-hover"
             >
-              Go to Admin Dashboard
+              {t("admin")}
             </Link>
           </div>
 
@@ -60,16 +65,16 @@ export default function GetStartedPage() {
               </span>
             </div>
             <h2 className="mb-xs text-title-md text-on-surface">
-              I received an assessment link
+              {t("taking")}
             </h2>
             <p className="mb-sm text-body-sm text-on-surface-variant">
-              Enter or paste the link shared with you to begin
+              {t("pasteLink")}
             </p>
             <div className="mt-auto flex flex-col gap-1">
               <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Paste your assessment link..."
+                  placeholder={t("pasteLink")}
                   value={assessmentLink.value}
                   onChange={(e) => assessmentLink.handleChange(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && assessmentLink.handleGo()}
@@ -79,7 +84,7 @@ export default function GetStartedPage() {
                   onClick={assessmentLink.handleGo}
                   className="flex h-11 items-center justify-center rounded-lg border border-primary bg-transparent px-5 text-label-md text-primary transition-colors hover:bg-surface-muted"
                 >
-                  Go
+                  {t("continue")}
                 </button>
               </div>
               {assessmentLink.error && (

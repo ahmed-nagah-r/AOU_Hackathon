@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Noto_Sans_Arabic, Plus_Jakarta_Sans } from "next/font/google";
+
+import { I18nProvider } from "@/lib/i18n";
 
 import "./globals.css";
 
@@ -9,9 +11,15 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const notoArabic = Noto_Sans_Arabic({
+  subsets: ["arabic"],
+  variable: "--font-arabic",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Masaar Assessment",
-  description: "Adaptive assessment platform",
+  description: "Adaptive AI assessment for sustainable skills",
 };
 
 export default function RootLayout({
@@ -28,9 +36,9 @@ export default function RootLayout({
         />
       </head>
       <body
-        className={`${jakarta.variable} min-h-screen bg-background font-jakarta text-on-surface antialiased`}
+        className={`${jakarta.variable} ${notoArabic.variable} min-h-screen bg-background font-jakarta text-on-surface antialiased [font-family:var(--font-jakarta),var(--font-arabic),sans-serif]`}
       >
-        {children}
+        <I18nProvider>{children}</I18nProvider>
       </body>
     </html>
   );

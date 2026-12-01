@@ -26,6 +26,7 @@ from app.features.code.languages import (
     generator_test_case_description,
     normalize_language,
 )
+from app.shared.language import language_instruction
 from app.shared.schemas.memory import AdaptiveContract, DifficultyLevel, DimensionName
 
 _logger = get_logger(__name__)
@@ -76,12 +77,29 @@ class GeneratedChallengeSpec(BaseModel):
         return schema
 
 
+def _cv_context_block(learner_profile: dict | None) -> str:
+    cv_context = (learner_profile or {}).get("cv_context", {})
+    if not cv_context:
+        return ""
+    skills = ", ".join(cv_context.get("skills", [])[:5])
+    technologies = ", ".join(cv_context.get("technologies", [])[:5])
+    return (
+        "\nLearner CV context (personalise the challenge when relevant):\n"
+        f"- Current role: {cv_context.get('current_role', 'unknown')}\n"
+        f"- Experience: {cv_context.get('experience_years', 0)} years\n"
+        f"- Key skills: {skills}\n"
+        f"- Technologies: {technologies}\n"
+        f"- Summary: {cv_context.get('cv_summary', '')}\n"
+    )
+
+
 def _build_generator_prompt(
     *,
     contract: AdaptiveContract,
     assessment_id: str,
     language: SupportedLanguage,
     previous_titles: list[str],
+    learner_profile: dict | None = None,
 ) -> str:
     focus = contract.focus_dimension
     focus_hint = _FOCUS_HINTS.get(focus, "core programming skills") if focus else "core programming skills"
@@ -96,6 +114,8 @@ def _build_generator_prompt(
         f"Difficulty: {contract.difficulty} — {_DIFFICULTY_HINTS[contract.difficulty]}\n"
         f"Focus dimension: {focus or 'general'} — emphasise {focus_hint}\n"
         f"Learner context: {contract.memory_summary}\n"
+        f"{_cv_context_block(learner_profile)}"
+        f"{language_instruction((learner_profile or {}).get('language') or (learner_profile or {}).get('assessment_language'))}\n"
         f"Avoid repeating these titles: {avoid}\n\n"
         "Write the next challenge now."
     )
@@ -174,6 +194,7 @@ async def generate_challenge_spec(
     assessment_id: str,
     language: str | None = "python",
     previous_titles: list[str] | None = None,
+    learner_profile: dict | None = None,
 ) -> GeneratedChallengeSpec:
     """Ask the LLM for a challenge spec matching the adaptive contract."""
     lang = normalize_language(language)
@@ -188,6 +209,7 @@ async def generate_challenge_spec(
                 assessment_id=assessment_id,
                 language=lang,
                 previous_titles=previous_titles or [],
+                learner_profile=learner_profile,
             ),
         ),
     ]

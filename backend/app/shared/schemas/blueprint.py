@@ -62,6 +62,7 @@ class Blueprint(BaseModel):
     skill_dimensions: list[str]
     total_questions: int
     session_time_limit_seconds: int | None = None
+    language: Literal["en", "ar"] = "en"
 
     def enabled_tools(self) -> list[str]:
         """Return enabled tool names in serving order: mcq, voice, diagram, code.

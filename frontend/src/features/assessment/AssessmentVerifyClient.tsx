@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { verifySessionIdentity } from "@/features/proctoring/api";
+import { LanguageToggle, useI18n } from "@/lib/i18n";
 import { signInSession, startSession } from "@/lib/session-api";
 import {
   persistIdentityReference,
@@ -25,9 +26,27 @@ function captureVideoFrame(video: HTMLVideoElement): string | null {
   return canvas.toDataURL("image/jpeg", 0.7).split(",")[1] ?? null;
 }
 
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const b64 = result.includes(",") ? result.split(",")[1] : result;
+      if (!b64) {
+        reject(new Error("Could not read the ID card image"));
+        return;
+      }
+      resolve(b64);
+    };
+    reader.onerror = () => reject(new Error("Could not read the ID card image"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function AssessmentVerifyClient({
   assessmentId,
 }: AssessmentVerifyClientProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -121,9 +140,10 @@ export function AssessmentVerifyClient({
 
       let verification;
       try {
+        const idCardB64 = await fileToBase64(idCardFile);
         verification = await verifySessionIdentity({
           session_id: signIn.session_id,
-          reference_image_b64: frame,
+          reference_image_b64: idCardB64,
           live_capture_b64: frame,
         });
       } catch (verifyErr) {
@@ -164,7 +184,10 @@ export function AssessmentVerifyClient({
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col justify-center gap-6 px-4 py-8">
-      <h1 className="text-2xl font-semibold text-neutral">Pre-assessment checks</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold text-neutral">{t("verifyTitle")}</h1>
+        <LanguageToggle />
+      </div>
 
       <div className="rounded-xl border border-border bg-surface-muted p-5 text-sm text-neutral/80">
         <p className="mb-3">
@@ -186,14 +209,11 @@ export function AssessmentVerifyClient({
           checked={consent}
           onChange={(event) => setConsent(event.target.checked)}
         />
-        <span>
-          I consent to proctoring (camera monitoring, integrity event logging,
-          and automated review) for this assessment.
-        </span>
+        <span>{t("consent")}</span>
       </label>
 
       <label className="block text-sm text-neutral">
-        <span className="mb-1 block font-medium">Your name (optional)</span>
+        <span className="mb-1 block font-medium">{t("nameOptional")}</span>
         <input
           type="text"
           value={name}
@@ -205,7 +225,7 @@ export function AssessmentVerifyClient({
 
       <label className="block text-sm text-neutral">
         <span className="mb-1 block font-medium">
-          CV Upload{" "}
+          {t("uploadCv")}{" "}
           <span className={cvRequired ? "text-error" : "text-neutral/60"}>
             {cvRequired ? "(Required)" : "(Optional)"}
           </span>
@@ -225,7 +245,7 @@ export function AssessmentVerifyClient({
 
       <label className="block text-sm text-neutral">
         <span className="mb-1 block font-medium">
-          National ID Card <span className="text-error">(Required)</span>
+          {t("uploadId")} <span className="text-error">(Required)</span>
         </span>
         <input
           type="file"
@@ -269,7 +289,7 @@ export function AssessmentVerifyClient({
           disabled={loading || !consent}
           className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-60 disabled:opacity-50"
         >
-          {loading ? "Verifying…" : "Verify identity & continue"}
+          {loading ? "…" : t("startAssessment")}
         </button>
       </div>
     </main>

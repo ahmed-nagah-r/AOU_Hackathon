@@ -27,9 +27,11 @@ def get_qdrant_client() -> AsyncQdrantClient:
     global _client
     if _client is None:
         settings = get_settings()
+        api_key = (settings.QDRANT_API_KEY or "").strip() or None
         _client = AsyncQdrantClient(
             url=settings.QDRANT_URL,
-            api_key=settings.QDRANT_API_KEY,
+            api_key=api_key,
+            check_compatibility=False,
         )
     return _client
 

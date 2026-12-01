@@ -48,23 +48,23 @@ export function HeroChat() {
   return (
     <div className="w-full overflow-hidden rounded-2xl border border-border-base bg-white shadow-card">
       <div className="flex items-center justify-between border-b border-border-base px-6 py-4">
-        <span className="text-label-lg text-on-surface">Masaar Assessment</span>
+        <span className="text-label-lg text-on-surface">Green skills · Arabic demo</span>
         <span className="rounded-full bg-primary-20 px-3 py-1 text-label-sm text-primary">
-          Intermediate &rarr; Advanced
+          Adaptive
         </span>
       </div>
       <div className="flex flex-col gap-4 px-6 py-6">
         <ChatMessage
           from="ai"
-          text="Let's start with a scenario. Your team needs to ship a feature by Friday but the API you depend on has a rate limit of 150 calls per day. How would you approach this?"
+          text="A desalination plant must cut energy use 12% this quarter without reducing output. Which lever would you try first, and how would you measure success?"
         />
         <ChatMessage
           from="learner"
-          text="I would map out how many calls we need, then batch them across the three days to stay within the limit."
+          text="I'd baseline kWh per cubic meter, then trial pump scheduling against demand peaks and track the same KPI weekly."
         />
         <ChatMessage
           from="ai"
-          text="Good approach. One follow-up — what would you do if the batching still isn't enough and you hit the limit on day two?"
+          text="Next: in Arabic — كيف توازن بين كفاءة الطاقة والمياه عند استخدام أدوات الذكاء الاصطناعي؟"
         />
         <TypingIndicator />
       </div>

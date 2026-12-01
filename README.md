@@ -16,7 +16,7 @@ An agentic assessment platform where the entire assessment runs as a single adap
 | Database | PostgreSQL 16 (async via SQLAlchemy + asyncpg) |
 | Background Workers | Celery 5 + Redis 7 |
 | Vector Store | Qdrant |
-| Speech-to-Text | Deepgram (via LiteLLM proxy) |
+| Speech-to-Text | Whisper via LiteLLM (Groq `whisper-large-v3`) |
 | Code Sandbox | E2B |
 | Observability | Langfuse + Prometheus |
 | Frontend | Next.js 15 (App Router) + React 19 |
@@ -42,7 +42,7 @@ cd adaptive-assessment-internship-round-1
 
 # Set up environment variables
 cp .env.example .env
-# Fill in API keys: LITELLM_API_KEY, DEEPGRAM_API_KEY, E2B_API_KEY, etc.
+# Fill in API keys: LITELLM_API_KEY (Groq), optional E2B_API_KEY, etc.
 
 # Start all services with hot reload
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
@@ -168,15 +168,17 @@ Copy `.env.example` to `.env` and fill in values. **Never commit a real `.env` f
 
 | Variable | Description |
 |---|---|
-| `DATABASE_URL` | PostgreSQL (Supabase) connection string |
+| `DATABASE_URL` | PostgreSQL connection string (Compose default works locally) |
 | `REDIS_URL` | Redis connection string |
-| `LITELLM_API_KEY` | LLM proxy key (Sprints proxy) |
-| `LITELLM_MODEL` | Model name (default: `openai/FW-Kimi-K2.6`) |
-| `DEEPGRAM_API_KEY` | Speech-to-text for voice tool |
-| `QDRANT_URL` | Vector store URL (Qdrant Cloud) |
+| `LITELLM_API_KEY` | Groq API key (or any LiteLLM-compatible key) |
+| `LITELLM_BASE_URL` | Leave empty for native `groq/*` routing |
+| `LITELLM_MODEL` | Default text model (e.g. `groq/openai/gpt-oss-120b`) |
+| `LITELLM_VISION_MODEL` | Vision model for proctoring (e.g. `groq/qwen/qwen3.8-27b`) |
+| `TRANSCRIPTION_MODEL` | Speech-to-text model (e.g. `groq/whisper-large-v3`) |
+| `QDRANT_URL` | Vector store URL (optional; empty disables memory search) |
 | `QDRANT_API_KEY` | Vector store API key |
-| `LANGFUSE_PUBLIC_KEY` | Langfuse observability |
-| `E2B_API_KEY` | Code sandbox API key |
+| `LANGFUSE_PUBLIC_KEY` | Langfuse observability (dummy values boot the app) |
+| `E2B_API_KEY` | Code sandbox API key (empty → local subprocess in development) |
 | `RESEND_API_KEY` | Email delivery for PDF reports |
 | `ADMIN_USERNAME` | Admin panel login |
 | `ADMIN_PASSWORD` | Admin panel login |

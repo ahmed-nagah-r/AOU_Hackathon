@@ -170,10 +170,13 @@ Use this context to calibrate question difficulty and topic relevance.
         else "Ask a clear, direct question. Do not repeat what was already asked."
     )
 
+    from app.shared.language import language_instruction
+
     system = (
         "You are an expert adaptive technical interviewer. "
         "Generate exactly one interview question. "
-        "Return ONLY the question — no preamble, no numbering, no explanation."
+        "Return ONLY the question — no preamble, no numbering, no explanation. "
+        + language_instruction(admin_config.get("language"))
     )
     human = (
         f"Learner role: {learner_role}\n"
