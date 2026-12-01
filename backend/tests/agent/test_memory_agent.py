@@ -352,13 +352,13 @@ def test_build_memory_graph_has_expected_nodes():
 
 
 # ---------------------------------------------------------------------------
-# Kimi K2 list-content parsing (Fix 1)
+# reasoning-model list-content parsing (Fix 1)
 # ---------------------------------------------------------------------------
 
-def test_memory_agent_handles_kimi_k2_list_response():
-    """Verify the memory agent parses Kimi K2's list response format.
+def test_memory_agent_handles_list_response():
+    """Verify the memory agent parses list-shaped model responses.
 
-    Kimi K2 returns a list of thinking blocks followed by the final answer
+    Reasoning models may return a list of thinking blocks followed by the final answer
     string. The helper must extract that final string without crashing on a
     ``.strip()`` of a list.
     """

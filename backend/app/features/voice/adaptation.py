@@ -229,7 +229,7 @@ Use this context to calibrate question difficulty and topic relevance.
         )
         raw_content = response.content
         if isinstance(raw_content, list):
-            # Kimi K2 reasoning model: returns thinking blocks followed
+            # Reasoning models may return thinking blocks followed
             # by the actual answer as a plain string at the end of the list
             question_text = ""
             for item in reversed(raw_content):

@@ -31,7 +31,7 @@ from app.shared.schemas.memory import AdaptiveContract, DifficultyLevel, Dimensi
 
 _logger = get_logger(__name__)
 
-# Kimi emits long reasoning chains; 1536 tokens often never reaches the JSON answer.
+# Reasoning models emit long chains; 1536 tokens often never reaches the JSON answer.
 _GENERATION_MAX_TOKENS = 4096
 _RAW_GENERATION_ATTEMPTS = 3
 

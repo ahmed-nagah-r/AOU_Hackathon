@@ -48,7 +48,7 @@ logger = get_logger(__name__)
 def _extract_answer_from_response(response: Any) -> str:
     """Extract the final answer string from an LLM response.
 
-    Kimi K2 returns a list of thinking blocks + final answer string.
+    Reasoning models may return thinking blocks plus a final answer string.
     Use reversed() to find the last plain string (the actual answer).
 
     Args:
@@ -249,7 +249,7 @@ async def extract_card_node(state: MemoryAgentState) -> dict[str, Any]:
             ),
         )
 
-        # Kimi K2 returns a list of thinking blocks + final answer string.
+        # Reasoning models may return thinking blocks plus a final answer string.
         # Use reversed() to find the last plain string (the actual answer).
         content = _extract_answer_from_response(response)
         if content.startswith("```json"):
@@ -505,7 +505,7 @@ async def summarize_memory_node(state: MemoryAgentState) -> dict[str, Any]:
                 ),
             ),
         )
-        # Kimi K2 returns a list of thinking blocks + final answer string.
+        # Reasoning models may return thinking blocks plus a final answer string.
         # Use reversed() to find the last plain string (the actual answer).
         return {"memory_summary": _extract_answer_from_response(response)}
 

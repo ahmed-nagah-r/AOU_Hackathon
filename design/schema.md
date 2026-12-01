@@ -208,7 +208,7 @@ Status: ✅ Sprint 1 complete. No changes required.
 | `chunk_index` | INTEGER | NO | | Order within session, 0-indexed |
 | `transcript_text` | TEXT | NO | | Transcribed text of this audio chunk |
 | `confidence` | FLOAT | NO | | STT confidence 0.0–1.0. Only stored if ≥ 0.6 |
-| `provider` | VARCHAR(50) | NO | | `'azure_whisper'` |
+| `provider` | VARCHAR(50) | NO | | `'groq_whisper'` |
 | `audio_duration_ms` | INTEGER | YES | | Duration of this chunk in milliseconds |
 | `created_at` | TIMESTAMPTZ | NO | `DEFAULT now()` | |
 

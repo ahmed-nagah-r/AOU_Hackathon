@@ -5,7 +5,7 @@ The ONLY file that imports feature-specific answer models.
 Each `_fetch_<tool>_answers` function queries that tool's table and
 maps rows into the shared AnswerRecord shape.
 
-When voice/camera/code features land, add one function each here —
+When additional tool features land, add one function each here —
 the agent and prompt code never need to change.
 """
 

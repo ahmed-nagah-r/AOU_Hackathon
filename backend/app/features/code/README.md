@@ -161,10 +161,10 @@ development), the backend falls back to a local Python/Node subprocess runner.
 | Setting | Default | Effect |
 |---------|---------|--------|
 | `CODE_ASYNC_GRADING` | `true` | `POST /adaptive-submit` returns after sandbox + heuristic grade (~2s); full LLM rubric runs in background |
-| `LITELLM_MODEL` | — | Use `openai/FW-Kimi-K2.6` for Sprint.ai proxy; Kimi skips structured output |
-| Generation token cap | 4096 | Kimi reasoning models need headroom before JSON answer block |
+| `LITELLM_MODEL` | — | e.g. `groq/openai/gpt-oss-120b` via LiteLLM |
+| Generation token cap | 4096 | Reasoning models need headroom before the JSON answer block |
 
-Typical learner-facing timings (local dev, Kimi):
+Typical learner-facing timings (local dev, Groq):
 
 - `POST /submissions` (Run Code): ~1–2s
 - `POST /adaptive-submit` (Submit): ~1–3s with async grading

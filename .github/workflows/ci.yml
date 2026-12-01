@@ -35,7 +35,7 @@ jobs:
       LITELLM_API_KEY: ci-test-key
       LITELLM_BASE_URL: ""
       LITELLM_MODEL: gpt-4o
-      TRANSCRIPTION_MODEL: azure/whisper
+      TRANSCRIPTION_MODEL: groq/whisper-large-v3
       QDRANT_URL: ""
       QDRANT_API_KEY: ""
       LANGFUSE_PUBLIC_KEY: ci-public

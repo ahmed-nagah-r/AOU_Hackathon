@@ -91,43 +91,16 @@ present in the internal contract — are stripped before the response is returne
 Transcript text, average confidence, rubric scores, `grade_result_id`,
 `memory_card_id`, and `flag_reason` are never serialized to the learner.
 
-## STT Integration — Cost and Accuracy Trade-offs
+## STT Integration — Groq Whisper via LiteLLM
 
-### Why Azure Whisper via LiteLLM proxy
+Voice audio is transcribed with LiteLLM `atranscription()` using
+`TRANSCRIPTION_MODEL` (default `groq/whisper-large-v3`). The same
+`LITELLM_API_KEY` covers text, vision, and STT.
 
-- **Consolidated billing:** All LLM and STT calls route through
-  the same Sprints proxy endpoint, one API key, one cost center.
-- **No separate SDK:** Deepgram SDK 7.x required its own client,
-  auth flow, and connection management. LiteLLM's atranscription()
-  provides a uniform interface.
-- **Vendor flexibility:** Swapping the STT model requires one
-  .env change (TRANSCRIPTION_MODEL=...) with no code changes.
-
-### Accuracy comparison
-
-| Factor | Azure Whisper (via proxy) | Deepgram Nova-2 |
-|---|---|---|
-| WER on clear speech | ~3-5% | ~2-3% |
-| WER on accented speech | ~8-15% | ~5-10% |
-| Real-time streaming | No (batch per chunk) | Yes (live tokens) |
-| Confidence scores | Per-segment no_speech_prob | Per-word confidence |
-| Cold start latency | ~300-600ms per chunk | ~50-100ms streaming |
-
-### Cost implications
-
-Whisper via proxy charges per audio minute. At 120s per voice
-question with up to 10 questions per session, maximum cost is
-~20 audio minutes per full assessment. At current proxy rates
-this is negligible for an MVP but should be monitored at scale.
-
-### Current status and degradation
-
-Audio transcriptions route returns 404 on the Sprints proxy
-for azure/whisper — proxy config pending from infrastructure team.
 When STT is unavailable:
-- Each chunk returns ("", 0.0) from _transcribe_chunk
-- _detect_flag returns "empty_transcript"
-- run_memory_agent is skipped (no memory card written)
+- Each chunk returns ("", 0.0) from `_transcribe_chunk`
+- `_detect_flag` returns `"empty_transcript"`
+- `run_memory_agent` is skipped (no memory card written)
 - Adaptive loop continues with LLM-only question generation
 - Dimension scores reflect question difficulty only
 
@@ -145,8 +118,6 @@ is required to run the suites.
 
 ## Known Limitations
 
-- **STT not operational:** the `azure/whisper` transcriptions route is pending
-  proxy configuration; live transcription returns `404` until then.
 - **Internal vs. public memory summary:** `memory_summary` is present in the
   internal `VoiceAdaptiveOutput` (and the raw `AdaptiveContract`) but is stripped
   from the API response via `VoiceAdaptivePublicResponse`.

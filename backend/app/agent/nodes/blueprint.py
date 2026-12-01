@@ -4,7 +4,7 @@ Converts an admin's free-text prompt plus the list of enabled tools into a
 structured :class:`~app.shared.schemas.blueprint.Blueprint` via the kernel LLM
 gateway. Mirrors the generator pattern in
 :mod:`app.features.code.generation`: it goes through
-:func:`app.core.llm.get_llm_with_tracing`, parses Kimi K2's list content with the
+:func:`app.core.llm.get_llm_with_tracing`, parses reasoning-model list content with the
 ``reversed()`` pattern, and records the call via
 :func:`app.core.metrics.record_llm_call`.
 
@@ -79,7 +79,7 @@ Rules:
 def _parse_blueprint_content(raw_content: object) -> str:
     """Flatten an LLM response into a JSON string, stripping markdown fences.
 
-    Kimi K2 returns a list of thinking blocks followed by the answer string;
+    Reasoning models may return a list of thinking blocks followed by the answer string;
     the ``reversed()`` walk finds the final answer.
 
     Args:

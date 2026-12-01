@@ -6,17 +6,15 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-FaceProviderName = Literal["azure", "huggingface", "vlm", "auto"]
+FaceProviderName = Literal["huggingface", "vlm", "auto"]
 
 
 class ProctoringSettings(BaseSettings):
-    """Face API and dev fallback settings for the proctoring feature.
+    """Face-match and proctoring thresholds.
 
     Attributes:
-        FACE_PROVIDER: ``azure``, ``huggingface``, ``vlm`` (Kimi/LiteLLM vision), or
-            ``auto`` (prefer VLM when LiteLLM is configured, then HF, then Azure).
-        FACE_API_ENDPOINT: Azure Face API base URL.
-        FACE_API_KEY: Azure subscription key.
+        FACE_PROVIDER: ``huggingface``, ``vlm`` (LiteLLM vision), or ``auto``
+            (prefer VLM when LiteLLM is configured, else Hugging Face ArcFace).
         HF_TOKEN: Hugging Face token for gated model downloads (optional for public models).
         HF_FACE_MODEL_REPO: Hugging Face repo hosting the ArcFace ONNX weights.
         HF_FACE_MODEL_FILE: ONNX filename inside the repo.
@@ -31,24 +29,14 @@ class ProctoringSettings(BaseSettings):
     )
 
     FACE_PROVIDER: FaceProviderName = "auto"
-    FACE_API_ENDPOINT: str = ""
-    FACE_API_KEY: SecretStr = SecretStr("")
     HF_TOKEN: SecretStr = SecretStr("")
     HF_FACE_MODEL_REPO: str = "onnx-community/arcface-onnx"
     HF_FACE_MODEL_FILE: str = "arcface.onnx"
     FACE_MATCH_THRESHOLD: float = 0.7
     PROCTORING_HIGH_SEVERITY_THRESHOLD: int = 3
     PROCTORING_CANDIDATE_ABSENCE_GRACE_SECONDS: float = 5.0
-    # Reasoning VLMs (e.g. Kimi K2.6) spend tokens on chain-of-thought before
-    # emitting the JSON verdict; too small a budget truncates the JSON entirely.
+    # Reasoning VLMs spend tokens on chain-of-thought before emitting JSON.
     PROCTORING_VLM_MAX_TOKENS: int = 2048
-
-    @property
-    def face_api_configured(self) -> bool:
-        """Whether Azure Face credentials are present."""
-        return bool(self.FACE_API_ENDPOINT.strip()) and bool(
-            self.FACE_API_KEY.get_secret_value().strip()
-        )
 
     @property
     def hf_face_configured(self) -> bool:
@@ -59,7 +47,7 @@ class ProctoringSettings(BaseSettings):
 
     @property
     def vlm_configured(self) -> bool:
-        """Whether LiteLLM vision (Kimi VLM) can run for camera proctoring."""
+        """Whether LiteLLM vision can run for identity and camera proctoring."""
         from app.config import get_settings
 
         settings = get_settings()

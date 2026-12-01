@@ -12,7 +12,7 @@ Masaar uses a **routing-only examiner agent** pattern. The examiner LangGraph ne
            ▼                            ▼
 ┌─────────────────────┐       ┌─────────────────────────┐
 │   Voice Stream      │       │  Tool APIs + Session    │
-│  (Deepgram STT)     │       │  (MCQ, Diagram, Code)   │
+│  (Groq Whisper STT) │       │  (MCQ, Diagram, Code)   │
 └─────────────────────┘       └───────────┬─────────────┘
                                           │
                                           ▼
@@ -156,7 +156,7 @@ Each tool follows the same layered pattern:
 
 ### Voice
 
-- WebSocket streaming via Deepgram/Whisper for real-time transcription
+- Batch STT via Groq Whisper (`groq/whisper-large-v3`) through LiteLLM
 - Time-boxed sessions with configurable limits
 - 4-layer adaptive loop: evaluation → memory → analysis → adaptation
 - `VoiceSession` and `VoiceTranscript` ORM models
@@ -183,10 +183,6 @@ Each tool follows the same layered pattern:
 - Silent grading — test results never exposed during session
 - Monaco editor integration in frontend
 
-### Camera
-
-- **Stub** — not yet implemented. Empty `tool.py` and `api.py`.
-
 ---
 
 ## Adaptive Scoring
@@ -209,7 +205,7 @@ Each dimension scores 1–10 (whole integers only). Scores are aggregated per-se
 
 Multi-provider integrity monitoring:
 
-- **Identity verification** — National ID card match via VLM / HuggingFace ArcFace / Azure Face API
+- **Identity verification** — National ID card match via LiteLLM vision or HuggingFace ArcFace
 - **Camera analysis** — Live frame analysis with severity scoring
 - **Audio analysis** — Microphone signal metrics (volume, background noise)
 - **Event batching** — Frontend sends events in batches for efficiency

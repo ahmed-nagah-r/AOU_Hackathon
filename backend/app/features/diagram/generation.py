@@ -3,7 +3,7 @@
 Produces the next adapted diagram question via the kernel LLM gateway. Mirrors
 :mod:`app.features.code.generation`: it goes through
 :func:`app.core.llm.get_llm_with_tracing`, sets ``temperature`` on the LLM object
-(generation runs at 0.7), parses Kimi K2's list content with the ``reversed()``
+(generation runs at 0.7), parses reasoning-model list content with the ``reversed()``
 pattern, and records the call via :func:`app.core.metrics.record_llm_call`.
 
 The generator reads ``contract.difficulty`` and ``contract.focus_dimension`` from
@@ -79,7 +79,7 @@ def _parse_response(raw_content: object) -> str:
     """Flatten an LLM response to a JSON string, stripping fences.
 
     Args:
-        raw_content: The ``response.content`` (str or Kimi K2 list of blocks).
+        raw_content: The ``response.content`` (str or list of content blocks).
 
     Returns:
         The candidate JSON string with surrounding code fences removed.

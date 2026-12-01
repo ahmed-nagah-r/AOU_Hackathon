@@ -45,10 +45,10 @@ class Settings(BaseSettings):
             string means use the provider's default endpoint.
         LITELLM_MODEL: Default model identifier used when a caller does not
             specify one explicitly.
-        LITELLM_VISION_MODEL: Optional vision/VLM model for diagram grading.
-            When empty, ``LITELLM_MODEL`` is used (e.g. Kimi K2.6 multimodal).
+        LITELLM_VISION_MODEL: Optional vision/VLM model for diagram grading and
+            identity/proctoring. When empty, ``LITELLM_MODEL`` is used.
         TRANSCRIPTION_MODEL: LiteLLM model identifier used for speech-to-text
-            transcription (e.g. ``"azure/whisper"``).
+            transcription (e.g. ``"groq/whisper-large-v3"``).
         QDRANT_URL: Base URL of the Qdrant vector database.
         QDRANT_API_KEY: API key for Qdrant (may be empty for local instances).
         QDRANT_COLLECTION: Name of the Qdrant collection that stores platform
@@ -77,12 +77,11 @@ class Settings(BaseSettings):
     # ── LLM gateway ───────────────────────────────────────────────────────────
     LITELLM_API_KEY: SecretStr
     LITELLM_BASE_URL: str = ""
-    LITELLM_MODEL: str = "gpt-4o"
-    LITELLM_VISION_MODEL: str = ""
+    LITELLM_MODEL: str = "groq/openai/gpt-oss-120b"
+    LITELLM_VISION_MODEL: str = "groq/qwen/qwen3.8-27b"
 
     # ── Speech-to-text ────────────────────────────────────────────────────────
-    # The correct env var name confirmed by the infrastructure team
-    TRANSCRIPTION_MODEL: str = "azure/whisper"
+    TRANSCRIPTION_MODEL: str = "groq/whisper-large-v3"
 
     # ── Vector database ───────────────────────────────────────────────────────
     QDRANT_URL: str = ""

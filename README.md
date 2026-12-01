@@ -88,10 +88,9 @@ adaptive-assessment-internship-round-1/
 │   ├── app/
 │   │   ├── core/               # Kernel — READ ONLY
 │   │   ├── features/
-│   │   │   ├── voice/          # Voice interview with real-time STT
+│   │   │   ├── voice/          # Voice interview with Groq Whisper STT
 │   │   │   ├── mcq/            # MCQ protocol with adaptive generation
 │   │   │   ├── diagram/        # SVG diagram interpretation
-│   │   │   ├── camera/         # Camera interview (stub)
 │   │   │   └── code/           # E2B sandbox code execution
 │   │   ├── agent/              # LangGraph examiner orchestrator
 │   │   ├── admin/              # Assessment CRUD + planner agent
@@ -144,7 +143,6 @@ The platform uses a **routing-only examiner agent** design:
 | Voice interview | `voice-agent` | Karim |
 | MCQ protocol | `mcq-tool` | Malak |
 | Diagram / image | `viz-tool` | Abutaleb |
-| Camera interview | `avatar-tool` | Sherif |
 | Code execution | `coding-tool` | Nagah |
 
 ## Branch Strategy
@@ -154,7 +152,6 @@ main          ← demo-ready, receives PRs from all feature branches
   ├── voice-agent
   ├── mcq-tool
   ├── viz-tool
-  ├── avatar-tool
   └── coding-tool
 ```
 

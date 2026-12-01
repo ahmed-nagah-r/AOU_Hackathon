@@ -8,7 +8,6 @@
 | `voice-agent` | Voice interview |
 | `mcq-tool` | MCQ protocol tool |
 | `viz-tool` | Diagram / image reasoning tool |
-| `avatar-tool` | Camera-on interview tool |
 | `coding-tool` | E2B code execution tool |
 
 ## Rules

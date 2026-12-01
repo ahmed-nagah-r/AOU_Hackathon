@@ -1,4 +1,4 @@
-"""Vision-language model (Kimi VLM) for camera proctoring."""
+"""LiteLLM vision-language model helpers for camera proctoring."""
 
 from __future__ import annotations
 
@@ -329,7 +329,7 @@ def apply_candidate_absence_grace(
 
 
 class VLMFaceMatchProvider:
-    """Face comparison and camera checks via LiteLLM vision (Kimi VLM)."""
+    """Face comparison and camera checks via LiteLLM vision."""
 
     def __init__(self, settings: ProctoringSettings | None = None) -> None:
         self._settings = settings or get_proctoring_settings()

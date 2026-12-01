@@ -1,4 +1,4 @@
-"""LiteLLM vision completions with Kimi/reasoning-model-safe JSON parsing.
+"""LiteLLM vision completions with reasoning-model-safe JSON parsing.
 
 **Intentional gateway bypass (P2-A3):** Multimodal grading and proctoring VLM
 calls use ``litellm.acompletion`` here instead of :func:`app.core.llm.get_llm`

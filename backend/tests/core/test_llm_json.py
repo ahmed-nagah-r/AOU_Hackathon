@@ -41,8 +41,9 @@ def test_parse_llm_json_from_block_content():
     assert parse_llm_json(blocks) == {"score": 0.5}
 
 
-def test_prefers_raw_json_model_for_kimi():
-    assert prefers_raw_json_model("openai/FW-Kimi-K2.6") is True
+def test_prefers_raw_json_model_for_reasoning_ids():
+    assert prefers_raw_json_model("provider/some-k2-instruct") is True
+    assert prefers_raw_json_model("groq/openai/gpt-oss-120b") is False
     assert prefers_raw_json_model("gpt-4o") is False
 
 

@@ -28,11 +28,10 @@ app/shared/schemas/proctoring.py  (published contract)
 
 Identity and live camera frames are analyzed in memory via a pluggable provider:
 
-- **VLM (recommended with Sprint.ai):** Kimi K2.6 via LiteLLM (`FACE_PROVIDER=vlm`
-  or `auto` when `LITELLM_API_KEY` is set). Handles identity verification and
-  periodic `analyze-camera` frame checks.
+- **VLM (recommended):** LiteLLM vision (`FACE_PROVIDER=vlm` or `auto` when
+  `LITELLM_API_KEY` is set), e.g. `groq/qwen/qwen3.8-27b`. Handles identity
+  verification and periodic `analyze-camera` frame checks.
 - **Hugging Face:** ArcFace ONNX embeddings from `onnx-community/arcface-onnx`.
-- **Azure Face API:** optional fallback when `FACE_PROVIDER=azure`.
 
 Only match scores are stored in event metadata — never raw image bytes (PDPL alignment).
 
@@ -54,14 +53,12 @@ When omitted, `PROCTORING_HIGH_SEVERITY_THRESHOLD` from `.env` is used (dev fall
 
 | Variable | Purpose |
 | -------- | ------- |
-| `FACE_PROVIDER` | `vlm`, `huggingface`, `azure`, or `auto` (prefer VLM when LiteLLM configured) |
-| `LITELLM_API_KEY` / `LITELLM_BASE_URL` / `LITELLM_MODEL` | Required for VLM proctoring (e.g. `openai/FW-Kimi-K2.6`) |
-| `LITELLM_VISION_MODEL` | Optional dedicated vision model; defaults to `LITELLM_MODEL` |
+| `FACE_PROVIDER` | `vlm`, `huggingface`, or `auto` (prefer VLM when LiteLLM configured) |
+| `LITELLM_API_KEY` / `LITELLM_BASE_URL` / `LITELLM_MODEL` | Required for VLM text paths |
+| `LITELLM_VISION_MODEL` | Vision model for proctoring (e.g. `groq/qwen/qwen3.8-27b`) |
 | `HF_TOKEN` | Hugging Face token for model download (optional for public models) |
 | `HF_FACE_MODEL_REPO` | HF repo with ArcFace ONNX weights (default `onnx-community/arcface-onnx`) |
 | `HF_FACE_MODEL_FILE` | ONNX filename (default `arcface.onnx`) |
-| `FACE_API_ENDPOINT` | Azure Face API base URL |
-| `FACE_API_KEY` | Azure subscription key |
 | `FACE_MATCH_THRESHOLD` | Minimum similarity (0–1) for identity match |
 | `PROCTORING_HIGH_SEVERITY_THRESHOLD` | Dev fallback flag threshold |
 

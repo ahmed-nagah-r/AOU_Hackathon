@@ -84,7 +84,7 @@ JSON format:
 def _extract_json_from_llm_response(content: Any) -> Dict[str, Any]:
     """Parse a JSON object out of an LLM response.
 
-    Handles Kimi K2's list-of-blocks content shape and stray code fences.
+    Handles reasoning-model list-of-blocks content shape and stray code fences.
 
     Args:
         content: The ``response.content`` returned by the LLM.

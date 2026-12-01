@@ -9,7 +9,7 @@ from app.core.vision import VisionGradingUnavailable, acompletion_vision_json
 
 
 @pytest.mark.asyncio
-async def test_acompletion_vision_json_parses_kimi_fence():
+async def test_acompletion_vision_json_parses_fence():
     mock_response = MagicMock()
     mock_response.choices = [
         MagicMock(message=MagicMock(content='```json\n{"score": 0.75, "feedback": "good"}\n```'))

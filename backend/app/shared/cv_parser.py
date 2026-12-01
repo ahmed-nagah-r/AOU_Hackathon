@@ -58,7 +58,7 @@ def _extract_pdf_text(pdf_bytes: bytes) -> str:
 def _parse_answer(content: Any) -> str:
     """Extract the final answer string from an LLM response.
 
-    Kimi K2 is a reasoning model: ``response.content`` is a list of thinking
+    Some reasoning models return ``response.content`` is a list of thinking
     blocks followed by the answer string. The answer is recovered by scanning the
     list in reverse for the first usable text item.
 

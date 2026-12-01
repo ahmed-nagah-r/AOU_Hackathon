@@ -1,7 +1,7 @@
 """Tests for the blueprint planner agent.
 
 LLM calls are mocked so the suite runs without an API key. Covers the happy
-path, malformed output, and Kimi K2's list-of-blocks response shape.
+path, malformed output, and reasoning-model list-of-blocks response shape.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ async def test_planner_handles_malformed_llm_response():
 
 
 @pytest.mark.asyncio
-async def test_planner_handles_kimi_k2_list_response():
+async def test_planner_handles_list_response():
     content = [
         {"type": "thinking", "thinking": "deciding the tool mix..."},
         {"type": "thinking", "thinking": "finalizing counts..."},

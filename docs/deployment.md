@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Docker Engine 24+ and Docker Compose v2+
-- API keys for: LiteLLM, Deepgram, Langfuse, E2B, Resend, Qdrant, Supabase PostgreSQL
+- API keys for: LiteLLM/Groq, Langfuse, E2B, Resend, Qdrant, PostgreSQL
 
 ---
 
@@ -22,8 +22,9 @@ cp .env.example .env
 | `DATABASE_URL` | PostgreSQL connection string (Supabase) | `postgresql+asyncpg://user:pass@host:6543/postgres` |
 | `REDIS_URL` | Redis connection string | `redis://default:pass@host:6379` |
 | `LITELLM_API_KEY` | LLM proxy API key | |
-| `LITELLM_MODEL` | LLM model identifier | `azure/FW-Kimi-K2.6` |
-| `DEEPGRAM_API_KEY` | Speech-to-text API key | |
+| `LITELLM_MODEL` | LLM model identifier | `groq/openai/gpt-oss-120b` |
+| `LITELLM_VISION_MODEL` | Vision model for proctoring/diagrams | `groq/qwen/qwen3.8-27b` |
+| `TRANSCRIPTION_MODEL` | Speech-to-text model | `groq/whisper-large-v3` |
 | `QDRANT_URL` | Qdrant cluster URL | `https://xxxx.cloud.qdrant.io` |
 | `QDRANT_API_KEY` | Qdrant API key | |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse observability key | |
