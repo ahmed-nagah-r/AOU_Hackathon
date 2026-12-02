@@ -76,3 +76,7 @@ uv.lock
 
 AGENT.md
 .agents/
+
+# TLS material for nginx
+nginx/certs/*.pem
+nginx/certs/*.key

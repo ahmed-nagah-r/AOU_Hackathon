@@ -55,9 +55,13 @@ async def run_voice_adaptive_loop(
 
     # Layer 8 — select next difficulty and generate the next question.
     prior_questions = analysis.get("prior_questions", [])
+    # Empty/flagged transcripts are not evidence of low mastery — hold difficulty.
+    adaptation_analysis = dict(analysis)
+    if eval_output.flagged:
+        adaptation_analysis["mastery_level"] = "medium"
 
     adaptation_query = (
-        f"Adaptive next question for {analysis.get('weakest_dimension', 'thinking')} "
+        f"Adaptive next question for {adaptation_analysis.get('weakest_dimension', 'thinking')} "
         f"after {input_data.target_difficulty} difficulty response."
     )
     memory_summary = await enrich_memory_summary_for_adaptation(
@@ -68,7 +72,7 @@ async def run_voice_adaptive_loop(
 
     next_question_text, next_difficulty, follow_up_depth = (
         await generate_next_voice_question(
-            analysis=analysis,
+            analysis=adaptation_analysis,
             learner_profile=input_data.learner_profile,
             admin_config=input_data.admin_config,
             current_difficulty=input_data.target_difficulty,

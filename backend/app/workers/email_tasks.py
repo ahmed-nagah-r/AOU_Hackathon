@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from html import escape
 from typing import Any
 
 import resend
@@ -36,13 +37,21 @@ def _score_bar(score: int | None) -> str:
     return f'<div class="bar"><div class="bar-fill" style="width:{pct}%"></div></div>'
 
 
+def _score_text(score: object) -> str:
+    return f"{score}/10" if isinstance(score, int) else "Not assessed"
+
+
 def _build_report_html(report: dict[str, Any]) -> str:
-    """Build an HTML document from the radar report data for PDF conversion."""
+    """Build an HTML document from the radar report data for PDF conversion.
+
+    Summary and evidence text come from LLM output, so every interpolated value
+    is HTML-escaped before WeasyPrint renders it.
+    """
     dims = report.get("dimensions", [])
     dim_rows = "".join(
         f"""<tr>
-          <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;font-weight:500">{d.get("label", d.get("name", ""))}</td>
-          <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:center">{d.get("score", "—")}/10</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;font-weight:500">{escape(str(d.get("label", d.get("name", ""))))}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:center">{_score_text(d.get("score"))}</td>
           <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb">{_score_bar(d.get("score"))}</td>
         </tr>"""
         for d in dims
@@ -55,23 +64,25 @@ def _build_report_html(report: dict[str, Any]) -> str:
     overall = report.get("overall_score")
     questions = report.get("questions_answered", 0)
 
+    def _items(values: list[Any]) -> str:
+        return "<ul>" + "".join(f"<li>{escape(str(v))}</li>" for v in values) + "</ul>"
+
     strengths_html = (
-        "<ul>" + "".join(f"<li>{s}</li>" for s in strengths) + "</ul>"
-        if strengths
-        else '<p style="color:#9ca3af">None identified</p>'
+        _items(strengths) if strengths else '<p style="color:#9ca3af">None identified</p>'
     )
     growth_html = (
-        "<ul>" + "".join(f"<li>{g}</li>" for g in growth) + "</ul>"
-        if growth
-        else '<p style="color:#9ca3af">None identified</p>'
+        _items(growth) if growth else '<p style="color:#9ca3af">None identified</p>'
     )
     highlights_html = (
-        "<ul>" + "".join(f"<li>{h}</li>" for h in highlights) + "</ul>"
+        _items(highlights)
         if highlights
         else '<p style="color:#9ca3af">No highlights recorded</p>'
     )
 
-    tools_str = ", ".join(tools) if tools else "assessment"
+    tools_str = escape(", ".join(tools)) if tools else "assessment"
+    summary = escape(str(report.get("summary", "")))
+    session_label = escape(str(report.get("session_id", ""))[:8])
+    overall_text = _score_text(overall)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -93,11 +104,11 @@ def _build_report_html(report: dict[str, Any]) -> str:
 </style>
 </head><body>
 <h1>Masaar Assessment Report</h1>
-<p class="subtitle">Session {report.get("session_id", "")[:8]}&#x2026; &middot; Generated {datetime.now().strftime("%B %d, %Y")}</p>
+<p class="subtitle">Session {session_label}&#x2026; &middot; Generated {datetime.now().strftime("%B %d, %Y")}</p>
 
 <h2>Overall Score</h2>
-<p class="overall">{overall}/10</p>
-<p>{report.get("summary", "")}</p>
+<p class="overall">{overall_text}</p>
+<p>{summary}</p>
 
 <h2>Skill Dimensions</h2>
 <table><thead><tr><th style="width:40%">Dimension</th><th style="width:20%">Score</th><th style="width:40%"></th></tr></thead>
@@ -135,22 +146,18 @@ def send_session_report_email(
 ) -> dict[str, str]:
     """Email PDF radar report via Resend.
 
-    Skips when the session is ``pending_admin_review`` (HITL judge gate — grades
-    must be admin-approved before the learner is emailed) or when
-    ``RESEND_API_KEY`` is unset.
+    When the session is ``pending_admin_review`` (HITL judge gate) the learner
+    is not emailed yet; the admin gets a review notice instead and the report
+    goes out after approval. Skips when ``RESEND_API_KEY`` is unset. Sends use
+    Resend idempotency keys so Celery retries never deliver twice.
     """
     session_id = report.get("session_id", "unknown")
     if report.get("status") == "pending_admin_review":
-        _logger.info(
-            "email_task_skipped",
-            reason="pending_admin_review",
-            session_id=session_id,
+        return _notify_admin_review_pending(
+            session_id,
+            admin_email=admin_email,
+            review_reason=str(report.get("review_reason") or ""),
         )
-        return {
-            "session_id": session_id,
-            "status": "skipped",
-            "reason": "pending_admin_review",
-        }
     if not _resend_configured():
         _logger.warning(
             "email_task_skipped", reason="RESEND_API_KEY not set", session_id=session_id
@@ -201,7 +208,8 @@ def send_session_report_email(
                         "content": list(pdf_bytes),
                     }
                 ],
-            }
+            },
+            {"idempotency_key": f"masaar-report-{session_id}"},
         )
     except Exception as exc:
         _logger.exception("email_task_failed", session_id=session_id, error=str(exc))
@@ -220,6 +228,52 @@ def send_session_report_email(
     }
 
 
+def _notify_admin_review_pending(
+    session_id: str,
+    *,
+    admin_email: str | None,
+    review_reason: str,
+) -> dict[str, str]:
+    """Tell the admin a report is held for review (no scores in the email)."""
+    _logger.warning(
+        "report_held_for_admin_review",
+        session_id=session_id,
+        admin_notified=bool(admin_email and _resend_configured()),
+    )
+    if not admin_email or not _resend_configured():
+        return {
+            "session_id": session_id,
+            "status": "skipped",
+            "reason": "pending_admin_review",
+        }
+
+    settings = get_settings()
+    resend.api_key = settings.RESEND_API_KEY.get_secret_value()
+    review_url = f"{settings.PUBLIC_BASE_URL.rstrip('/')}/admin"
+    reason_html = (
+        f"<p><strong>Reason:</strong> {escape(review_reason)}</p>" if review_reason else ""
+    )
+    try:
+        resend.Emails.send(
+            {
+                "from": settings.RESEND_FROM,
+                "to": [admin_email],
+                "subject": "Masaar report waiting for your review",
+                "html": (
+                    f"<p>The automated judge held session <code>{escape(session_id)}</code> "
+                    "for review. The learner's report is emailed after you approve it.</p>"
+                    f"{reason_html}"
+                    f'<p><a href="{escape(review_url)}">Open the admin dashboard</a></p>'
+                ),
+            },
+            {"idempotency_key": f"masaar-review-{session_id}"},
+        )
+    except Exception as exc:
+        _logger.exception("review_notice_failed", session_id=session_id, error=str(exc))
+        raise
+    return {"session_id": session_id, "status": "review_notice_sent"}
+
+
 def _celery_pipelines_enabled() -> bool:
     from app.workers.pipeline_dispatch import celery_pipelines_enabled
 
@@ -233,13 +287,10 @@ async def _run_post_completion_in_process(
     admin_email: str | None,
 ) -> None:
     """Run judge->build->email chain in-process when Celery is disabled."""
-    from app.workers.report_tasks import (
-        build_session_radar_report,
-        run_session_judge_task,
-    )
+    from app.workers.report_tasks import build_session_radar, run_session_judge
 
-    judge_result = run_session_judge_task(session_id)
-    report_result = build_session_radar_report(judge_result)
+    judge_result = await run_session_judge(session_id)
+    report_result = await build_session_radar(judge_result)
     send_session_report_email(
         report_result,
         learner_email=learner_email,
@@ -254,9 +305,9 @@ async def _run_finalize_in_process(
     admin_email: str | None,
 ) -> None:
     """Run finalize->email chain in-process when Celery is disabled."""
-    from app.workers.report_tasks import finalize_approved_session_report
+    from app.workers.report_tasks import build_session_radar
 
-    report_result = finalize_approved_session_report(session_id)
+    report_result = await build_session_radar(session_id)
     send_session_report_email(
         report_result,
         learner_email=learner_email,

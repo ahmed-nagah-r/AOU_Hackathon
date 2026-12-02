@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.shared.schemas.proctoring import (
     ProctoringPolicyResponse,
@@ -13,12 +13,18 @@ from app.shared.schemas.proctoring import (
 
 class LearnerProfile(BaseModel):
     name: str = ""
+    email: str = ""
     role: str = ""
     level: str = ""
     target_skills: list[str] = Field(default_factory=list)
     consent_given: bool = False
     cv_context: dict = Field(default_factory=dict)
     # Populated by the backend after CV parsing; never sent by the frontend.
+
+    @field_validator("email")
+    @classmethod
+    def _normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
 
 
 class SessionSignInRequest(BaseModel):

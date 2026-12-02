@@ -81,6 +81,8 @@ Rules:
 - Difficulty must be one of: beginner, intermediate, advanced.
 - Dimension must be one of: thinking, soft, work, digital_ai, growth.
 - The question must assess practical ability, not memorization only.
+- Do NOT repeat or closely paraphrase any entry in prior_questions / avoid_questions.
+- Invent a fresh scenario; change domain, verb, and numbers from prior items.
 - Generate exactly 4 options.
 - Each option must have a short label: A, B, C, D.
 - Exactly one option must be correct.

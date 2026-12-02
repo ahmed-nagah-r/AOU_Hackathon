@@ -143,10 +143,8 @@ export default function VoiceRecorder({
           />
 
           <div className="min-h-[72px] rounded-[24px] bg-[#FBFBFD] p-4 ring-1 ring-[#D8DDF0]">
-            <p className="text-base leading-6 text-[#343434]">
-              {transcript || (
-                <span className="text-[#343434]/50">Listening…</span>
-              )}
+            <p className="text-base leading-6 text-[#343434]/50">
+              Listening… your answer is transcribed when you finish.
             </p>
           </div>
 
@@ -157,6 +155,15 @@ export default function VoiceRecorder({
           >
             Stop &amp; Finish
           </button>
+        </div>
+      ) : null}
+
+      {state === "finalizing" ? (
+        <div className="flex flex-col items-center gap-3 py-6">
+          <span className="h-3 w-3 animate-pulse rounded-full bg-[#004EFF]" />
+          <p className="text-base leading-6 text-[#343434]">
+            Transcribing your answer…
+          </p>
         </div>
       ) : null}
 

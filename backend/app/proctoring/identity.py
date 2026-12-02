@@ -57,11 +57,13 @@ def get_face_match_provider() -> FaceMatchProvider:
     if provider == "vlm":
         return VLMFaceMatchProvider(settings)
 
-    if settings.vlm_configured:
-        return VLMFaceMatchProvider(settings)
+    # Prefer local ArcFace in auto mode so identity verify does not burn Groq
+    # vision rate limits needed for the assessment itself.
     if settings.hf_face_configured:
         return HuggingFaceArcFaceMatchProvider(settings)
-    return VLMFaceMatchProvider(settings)
+    if settings.vlm_configured:
+        return VLMFaceMatchProvider(settings)
+    return HuggingFaceArcFaceMatchProvider(settings)
 
 
 __all__ = [

@@ -9,13 +9,7 @@ import {
   processVoiceSession,
   startAdaptiveVoiceSession,
 } from "@/lib/voice-api";
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
-
-/** Derive a WebSocket base URL from the HTTP API base. */
-function getWsBase(): string {
-  return API_BASE.replace(/^https/, "wss").replace(/^http/, "ws");
-}
+import { getWsBase } from "@/lib/ws";
 
 type Phase =
   | "initializing"

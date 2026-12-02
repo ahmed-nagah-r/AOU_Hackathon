@@ -1,7 +1,8 @@
-"""Celery application for async grading/report jobs (Phase 7+).
+"""Celery application for async grading, report and email jobs.
 
-The worker service is opt-in in docker-compose (``--profile worker``) until
-background tasks are registered here.
+The ``worker`` Compose service runs this app whenever ``CELERY_PIPELINES`` is
+true (required in production). Tasks are acknowledged only after they finish,
+so a worker crash or redeploy re-queues in-flight jobs instead of losing them.
 """
 
 from __future__ import annotations
@@ -30,6 +31,13 @@ celery_app = Celery(
 celery_app.conf.update(
     task_default_queue="default",
     task_track_started=True,
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    # Redis redelivers unacked tasks after this window; keep it above the
+    # longest task time limit so running jobs are not duplicated.
+    broker_transport_options={"visibility_timeout": 3600},
+    broker_connection_retry_on_startup=True,
+    result_expires=86400,
     worker_prefetch_multiplier=1,
     task_time_limit=_TASK_TIME_LIMIT_SECONDS,
     task_soft_time_limit=_TASK_SOFT_TIME_LIMIT_SECONDS,

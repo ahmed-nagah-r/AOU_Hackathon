@@ -53,7 +53,8 @@ _DIFFICULTY_HINTS: dict[DifficultyLevel, str] = {
 class GeneratedTestCase(BaseModel):
     input: str
     expected_output: str
-    is_hidden: bool = False
+    # Required (no default): Groq structured schemas reject optional fields.
+    is_hidden: bool
 
 
 class GeneratedChallengeSpec(BaseModel):
@@ -163,7 +164,13 @@ async def _generate_challenge_spec_raw(
                     ),
                 ),
             )
-            content = _extract_llm_text(response.content)
+            from app.core.llm_json import message_content_to_text
+
+            content = message_content_to_text(response) or _extract_llm_text(
+                response.content
+            )
+            if not content.strip():
+                raise json.JSONDecodeError("empty LLM content", "", 0)
             spec = GeneratedChallengeSpec.model_validate_json(_extract_json(content))
             _logger.info(
                 "code_challenge_generated_raw",
@@ -278,7 +285,15 @@ async def generate_challenge_spec(
                     "LLM challenge generation is unavailable. Verify LITELLM_API_KEY, "
                     "LITELLM_BASE_URL, and LITELLM_MODEL in the backend environment."
                 ) from exc
-            raise
+            # Groq rejects some structured schemas; fall through to raw JSON.
+            last_error = exc
+            _logger.warning(
+                "code_challenge_structured_failed",
+                attempt=attempt + 1,
+                language=lang,
+                error=str(exc)[:300],
+            )
+            break
 
     try:
         return await _generate_challenge_spec_raw(

@@ -24,9 +24,43 @@ Logging conventions (enforced by review):
       Right:  ``logger.info("user_logged_in", user_id=user_id)``
 """
 
+from typing import Any
+
 import structlog
 
 from app.config import get_settings
+
+#: Log keys whose values are personal data or secrets and must never be emitted.
+_REDACTED_KEYS = frozenset(
+    {
+        "password",
+        "token",
+        "access_token",
+        "authorization",
+        "api_key",
+        "secret",
+        "email",
+        "learner_email",
+        "recipients",
+        "frame_b64",
+        "live_capture_b64",
+        "id_card_image_b64",
+        "reference_b64",
+        "transcript",
+        "final_transcript",
+        "cv_text",
+    }
+)
+
+
+def _redact_sensitive(
+    _logger: Any, _method: str, event_dict: dict[str, Any]
+) -> dict[str, Any]:
+    """Replace sensitive values in a log event with a fixed marker."""
+    for key in event_dict.keys() & _REDACTED_KEYS:
+        if event_dict[key]:
+            event_dict[key] = "[redacted]"
+    return event_dict
 
 
 def configure_logging() -> None:
@@ -57,6 +91,7 @@ def configure_logging() -> None:
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.stdlib.ExtraAdder(),
+        _redact_sensitive,
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
         renderer,

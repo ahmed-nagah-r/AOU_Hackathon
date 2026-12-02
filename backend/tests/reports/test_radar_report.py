@@ -35,6 +35,18 @@ def test_aggregate_dimension_scores_averages_across_rows():
     assert scores["growth"] is None
 
 
+def test_aggregate_dimension_scores_uses_latest_snapshot_per_tool():
+    rows = [
+        _row(question_index=0, tool_type="mcq", thinking=10),
+        _row(question_index=1, tool_type="mcq", thinking=5),
+        _row(question_index=2, tool_type="mcq", thinking=3),
+        _row(question_index=0, tool_type="diagram", thinking=9),
+    ]
+    scores = aggregate_dimension_scores(rows)
+    # Latest mcq (3) and latest diagram (9) -> 6; earlier mcq snapshots ignored.
+    assert scores["thinking"] == 6
+
+
 def test_aggregate_dimension_scores_empty():
     assert aggregate_dimension_scores([])["thinking"] is None
 

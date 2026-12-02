@@ -55,7 +55,8 @@ class ProctoringPolicy(BaseModel):
         high_severity_threshold: Number of high-severity events that auto-flags
             the session.
         enabled_checks: Event types the monitor should enforce for this session.
-        camera_poll_interval_seconds: Recommended interval (seconds) for camera frame analysis (1–2s).
+        camera_poll_interval_seconds: Recommended interval (seconds) for camera
+            frame analysis. Keep this high on free-tier vision APIs.
         event_cooldown_seconds: Minimum gap before the same event type is recorded again.
         require_camera: Whether camera consent and monitoring are expected.
         require_microphone: Whether microphone monitoring is expected (e.g. voice tool).
@@ -63,7 +64,7 @@ class ProctoringPolicy(BaseModel):
 
     high_severity_threshold: int = Field(ge=1, default=3)
     enabled_checks: list[ProctoringEventType] = Field(default_factory=list)
-    camera_poll_interval_seconds: float = Field(ge=1.0, le=2.0, default=1.5)
+    camera_poll_interval_seconds: float = Field(ge=2.0, le=30.0, default=10.0)
     event_cooldown_seconds: int = Field(ge=0, le=300, default=30)
     require_camera: bool = True
     require_microphone: bool = False

@@ -31,16 +31,18 @@ Masaar uses a **routing-only examiner agent** pattern. The examiner LangGraph ne
 │  │       └──► check_completion ──► route_question│    │
 │  └──────────────────────────────────────────────┘     │
 │                                                       │
-│  ┌────────┐ ┌──────┐ ┌─────────┐ ┌──────┐ ┌───────┐ │
-│  │ Voice  │ │ MC Q │ │ Diagram │ │ Code │ │Camera │ │
-│  │  Tool  │ │ Tool │ │  Tool   │ │ Tool │ │(stub) │ │
-│  └────────┘ └──────┘ └─────────┘ └──────┘ └───────┘ │
+│  ┌────────┐ ┌──────┐ ┌─────────┐ ┌──────┐          │
+│  │ Voice  │ │ MCQ  │ │ Diagram │ │ Code │          │
+│  │  Tool  │ │ Tool │ │  Tool   │ │ Tool │          │
+│  └────────┘ └──────┘ └─────────┘ └──────┘          │
+│  Identity: ID photo at start (HF ArcFace / VLM)     │
 └──────────────────────────────────────────────────────┘
            │                          │
            ▼                          ▼
 ┌─────────────────┐       ┌─────────────────────┐
 │   PostgreSQL    │       │   Qdrant (Vectors)  │
-│  (Supabase)     │       │   (Memory Cards)    │
+│  (Compose /     │       │   (Memory Cards)    │
+│   managed)      │       │                     │
 └─────────────────┘       └─────────────────────┘
            │
            ▼
@@ -65,7 +67,7 @@ The kernel provides foundational abstractions that all features build upon:
 | `config.py` | Pydantic `Settings` singleton — all env vars typed and validated |
 | `database.py` | Async SQLAlchemy engine, session factory, `TimestampMixin`, `get_db` |
 | `security.py` | Opaque session tokens (SHA-256) + admin JWT (HS256 via python-jose) |
-| `llm.py` | LiteLLM/LangChain gateway with Langfuse tracing + tenacity retries |
+| `llm.py` | LiteLLM/LangChain gateway with Langfuse tracing, retries, and `LITELLM_FALLBACK_MODELS` |
 | `llm_json.py` | JSON extraction helpers for structured LLM output |
 | `vision.py` | Direct `litellm.acompletion` for VLM calls (bypasses LangChain) |
 | `stt.py` | Speech-to-text gateway wrapping `litellm.atranscription` |
@@ -197,20 +199,19 @@ The adaptation layer (`features/adaptation/`) provides tool-agnostic dimension s
 | **Digital / AI** | How they use their tools |
 | **Growth** | How they take feedback and get better |
 
-Each dimension scores 1–10 (whole integers only). Scores are aggregated per-session and rendered as a radar chart.
+Each dimension scores 1–10 (whole integers only), or stays unset when the tool never produced evidence for it. Radar reports average each tool's **latest** snapshot so earlier adaptive rows are not double-counted. Unassessed dimensions stay blank instead of scoring 1/10.
 
 ---
 
 ## Proctoring System
 
-Multi-provider integrity monitoring:
+Identity is checked once at session start. There is no fifth "camera tool" in the examiner loop.
 
-- **Identity verification** — National ID card match via LiteLLM vision or HuggingFace ArcFace
-- **Camera analysis** — Live frame analysis with severity scoring
-- **Audio analysis** — Microphone signal metrics (volume, background noise)
-- **Event batching** — Frontend sends events in batches for efficiency
+- **Identity verification** — National ID card vs live selfie via HuggingFace ArcFace (default) or LiteLLM vision
+- **Integrity events** — Frontend batches tab-switch / absence / audio signals
 - **Severity thresholds** — Configurable per check, with session auto-flagging
-- **Enforcement** — Tool sessions are gated on proctoring readiness
+- **Enforcement** — Tool sessions are gated on identity verification
+- **PII** — ID-card images are erased when the session completes; names, emails, CVs and transcripts are swept after `PII_RETENTION_DAYS` (sessions awaiting HITL review are skipped)
 
 ---
 
@@ -222,7 +223,9 @@ Multi-provider integrity monitoring:
 | Admin auth | JWT (HS256 via python-jose), username/password |
 | Token expiry | Session tokens: 24h TTL; Admin tokens: configurable |
 | Rate limiting | SlowAPI per-route presets (standard / LLM / WebSocket) |
-| CORS | Configurable `cors_origins` via env |
+| CORS | Explicit `CORS_ORIGINS` list (production rejects `*`) |
+| Secrets | Production refuses short `SECRET_KEY`, weak `ADMIN_PASSWORD`, default DB passwords, and missing `E2B_API_KEY` |
+| PII | Biometric scrub at complete + timed sweep; log redaction for emails/tokens/images |
 | Silent grading | Scores never exposed in API responses during session |
 
 ---

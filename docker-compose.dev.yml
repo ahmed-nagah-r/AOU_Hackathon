@@ -1,19 +1,46 @@
-version: "3.9"
-
-# Dev overrides — hot reload for backend and frontend
+# Dev overrides — hot reload, source mounts, and direct service ports.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 services:
   backend:
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # Host-mounted source is owned by the host user, not the image's app user.
+    user: root
+    environment:
+      CELERY_PIPELINES: "false"
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+
+  worker:
+    user: root
     volumes:
       - ./backend:/app
 
   frontend:
+    build:
+      context: ./frontend
+      target: dev
     command: npm run dev
     environment:
-      NEXT_PUBLIC_API_BASE_URL: ""
       NEXT_PUBLIC_API_URL: http://localhost:8000
-      BACKEND_URL: http://backend:8000
     volumes:
       - ./frontend:/app
       - /app/node_modules
       - /app/.next
+    ports:
+      - "3000:3000"
+
+  db:
+    ports:
+      # Host 5433 avoids clashing with a local Postgres already on 5432.
+      - "5433:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  qdrant:
+    ports:
+      - "6333:6333"
+      - "6334:6334"

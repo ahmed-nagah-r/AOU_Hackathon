@@ -143,6 +143,25 @@ async def store_pending_judge_review(
     )
 
 
+async def _integrity_note(db: AsyncSession, session_id: str) -> str:
+    """Summarise recorded integrity evidence for the judge narrative."""
+    from app.proctoring import service as proctoring_service
+
+    try:
+        snapshot = await proctoring_service.get_integrity_snapshot(db, session_id)
+    except Exception as exc:  # noqa: BLE001 - integrity is advisory here
+        _logger.warning("judge_integrity_unavailable", session_id=session_id, error=str(exc))
+        return " Integrity data was unavailable."
+    if snapshot is None:
+        return " No integrity data was recorded."
+    identity = "verified" if snapshot.identity_verified else "not verified"
+    return (
+        f" Integrity: identity {identity}; {snapshot.high_severity_count} "
+        f"high-severity event(s) (flag threshold {snapshot.threshold}); "
+        f"status {snapshot.verification_status}."
+    )
+
+
 async def run_session_judge(
     db: AsyncSession,
     session_id: str,
@@ -242,7 +261,7 @@ async def run_session_judge(
             f"{len({r.tool_type for r in rows})} tool type(s)."
         )
     if include_proctoring:
-        narrative += " Proctoring data was considered in the evaluation."
+        narrative += await _integrity_note(db, session_id)
 
     _logger.info(
         "session_judge_complete",

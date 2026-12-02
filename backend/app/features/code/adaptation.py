@@ -125,14 +125,15 @@ def _policy_from_config(
         or _optional_int_setting(adaptive_blueprint, "max_questions")
         or _optional_int_setting(coding_tool_config, "max_questions")
     )
+    # Defaults keep difficulty moving when blueprints omit thresholds.
     intermediate_at = _optional_int_setting(thresholds, "intermediate")
     advanced_at = _optional_int_setting(thresholds, "advanced")
-    if intermediate_at is not None:
-        intermediate_at = max(1, min(10, intermediate_at))
-    if advanced_at is not None:
-        advanced_at = max(1, min(10, advanced_at))
-    if intermediate_at is not None and advanced_at is not None:
-        advanced_at = max(intermediate_at, advanced_at)
+    if intermediate_at is None:
+        intermediate_at = 5
+    if advanced_at is None:
+        advanced_at = 8
+    intermediate_at = max(1, min(10, intermediate_at))
+    advanced_at = max(intermediate_at, min(10, advanced_at))
 
     return AdaptivePolicy(
         max_questions=max(1, max_questions) if max_questions is not None else None,
@@ -184,6 +185,7 @@ async def compute_adaptive_contract(
         await db.exec(
             select(SkillDimensionScore)
             .where(SkillDimensionScore.session_id == session_id)
+            .where(SkillDimensionScore.tool_type == TOOL_TYPE)
             .order_by(SkillDimensionScore.question_index)
         )
     ).all()

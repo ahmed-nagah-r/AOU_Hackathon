@@ -173,14 +173,8 @@ def violations_from_analysis(
                 description=f"{analysis.person_count} people detected in frame",
             )
         )
-    if analysis.face_visible and not analysis.looking_at_screen:
-        found.append(
-            CameraViolation(
-                event_type="looking_away",
-                severity="medium",
-                description="Learner not facing the screen",
-            )
-        )
+    # looking_away is noisy on small webcam frames / mobile mirrors; keep it
+    # out of persisted violations. The frontend can still surface transient UI.
     if has_reference and analysis.identity_matches_reference is False:
         found.append(
             CameraViolation(

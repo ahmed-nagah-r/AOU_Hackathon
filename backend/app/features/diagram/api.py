@@ -286,10 +286,15 @@ async def submit_adaptive_diagram_answer(
     is_complete = loop_result["is_complete"]
     next_question: DiagramNextQuestion | None = None
     if not is_complete:
-        next_plan = {
-            "next_question_index": payload.question_index + 1,
-            "memory_summary": loop_result.get("memory_summary", ""),
-        }
+        from app.features.diagram.next_plan import build_diagram_next_plan
+
+        next_plan = await build_diagram_next_plan(
+            db,
+            session_id=session_id,
+            next_index=payload.question_index + 1,
+            memory_summary=loop_result.get("memory_summary", ""),
+            admin_config=blueprint,
+        )
         try:
             generated = await generate_and_store_next_diagram(
                 db=db,

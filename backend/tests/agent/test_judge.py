@@ -151,15 +151,16 @@ def test_judge_result_json_roundtrip():
     assert result.review_status == "pending_admin_review"
 
 
-def test_email_task_skips_without_smtp(monkeypatch):
+def test_email_task_skips_without_resend(monkeypatch):
     from app.workers import email_tasks
 
-    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.setattr(email_tasks, "_resend_configured", lambda: False)
     out = email_tasks.send_session_report_email(
         {"session_id": "sess-1", "status": "built"},
         learner_email="a@b.com",
     )
     assert out["status"] == "skipped"
+    assert out["reason"] == "resend_not_configured"
 
 
 def test_email_task_skips_when_pending_admin_review():

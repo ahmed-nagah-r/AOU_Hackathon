@@ -11,6 +11,7 @@ from app.core.logging import get_logger
 from app.features.mcq.analysis import analyze_mcq_session
 from app.features.mcq.evaluation import extract_mcq_memory_for_response
 from app.features.mcq.llm_generation import generate_and_store_next_mcq
+from app.features.mcq.next_plan import build_mcq_next_plan
 from app.features.mcq.session_blueprint import mcq_blueprint_context
 from app.features.mcq.session_cache import (
     set_mcq_failed,
@@ -87,13 +88,17 @@ async def _run_post_answer_pipeline(
             )
             await db.commit()
 
+            next_plan = await build_mcq_next_plan(
+                db,
+                session_id=session_id,
+                next_index=next_index,
+                memory_summary="",
+                admin_config=blueprint,
+            )
             generated = await asyncio.wait_for(
                 generate_and_store_next_mcq(
                     db=db,
-                    next_plan={
-                        "next_question_index": next_index,
-                        "memory_summary": "",
-                    },
+                    next_plan=next_plan,
                     learner_profile=profile,
                     admin_config=blueprint,
                 ),

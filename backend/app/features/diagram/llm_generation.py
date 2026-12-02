@@ -58,9 +58,12 @@ Admin / blueprint configuration:
 {cv_hint}
 {language_instruction((admin_config or {}).get("language"))}
 Rules:
-- The question must match the adaptive context.
+- The question must match the adaptive context (next_difficulty / next_dimension).
 - Difficulty must be one of: beginner, intermediate, advanced.
 - Dimension must be one of: thinking, soft, work, digital_ai, growth.
+- Do NOT reuse prompts in prior_questions / avoid_questions.
+- Do NOT reuse correct_label values listed in avoid_answers (pick a different missing component).
+- Vary the architecture theme across questions (API gateway, cache, queue, CDN, auth, DB shard, etc.).
 - Generate a valid, self-contained SVG (no external imports, no <image> tags).
 - The SVG must represent a real system architecture, data flow, or network diagram.
 - All component boxes/nodes must have a human-readable label — except exactly one node which must be labeled with [?] (a literal question mark in brackets).
@@ -85,53 +88,14 @@ def _extract_json_from_llm_response(content: Any) -> Dict[str, Any]:
     """Parse a JSON object out of an LLM response.
 
     Handles reasoning-model list-of-blocks content shape and stray code fences.
-
-    Args:
-        content: The ``response.content`` returned by the LLM.
-
-    Returns:
-        The parsed JSON object as a dict.
-
-    Raises:
-        ValueError: If no JSON object can be located in the response.
+    Uses raw_decode so nested braces inside SVG strings do not truncate JSON.
     """
-    if isinstance(content, list):
-        text_parts: List[str] = []
+    from app.core.llm_json import parse_llm_json
 
-        for block in content:
-            if isinstance(block, dict):
-                block_type = block.get("type")
-
-                if block_type == "text" and block.get("text"):
-                    text_parts.append(str(block["text"]))
-                elif block_type not in {"thinking", "reasoning"}:
-                    possible_text = block.get("text") or block.get("content") or ""
-                    if possible_text:
-                        text_parts.append(str(possible_text))
-            else:
-                text_parts.append(str(block))
-
-        cleaned = "\n".join(text_parts).strip()
-    else:
-        cleaned = str(content).strip()
-
-    if cleaned.startswith("```json"):
-        cleaned = cleaned.removeprefix("```json").strip()
-
-    if cleaned.startswith("```"):
-        cleaned = cleaned.removeprefix("```").strip()
-
-    if cleaned.endswith("```"):
-        cleaned = cleaned.removesuffix("```").strip()
-
-    start_index = cleaned.find("{")
-    end_index = cleaned.rfind("}")
-
-    if start_index == -1 or end_index == -1:
-        raise ValueError("LLM response does not contain a valid JSON object")
-
-    json_text = cleaned[start_index : end_index + 1]
-    return json.loads(json_text)
+    try:
+        return parse_llm_json(content)
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise ValueError("LLM response does not contain a valid JSON object") from exc
 
 
 def _strip_svg_fences(svg_content: str) -> str:
@@ -208,37 +172,58 @@ async def generate_and_store_next_diagram(
     ]
 
     start_time = time.perf_counter()
-    try:
-        response = await llm.ainvoke(
-            messages,
-            config=llm_invoke_config(
-                callbacks,
-                trace=LangfuseTraceContext(
-                    session_id=next_plan.get("session_id"),
-                    operation="diagram_generation",
-                    tool="diagram",
-                    question_index=next_plan.get("question_index"),
+    last_error: Exception | None = None
+    generated_data: Dict[str, Any] | None = None
+    for attempt in range(2):
+        try:
+            response = await llm.ainvoke(
+                messages if attempt == 0 else [
+                    *messages,
+                    HumanMessage(
+                        content=(
+                            "Return ONLY one JSON object with keys svg_content, "
+                            "prompt, correct_label, rubric, difficulty, dimension. "
+                            "No markdown fences."
+                        )
+                    ),
+                ],
+                config=llm_invoke_config(
+                    callbacks,
+                    trace=LangfuseTraceContext(
+                        session_id=next_plan.get("session_id"),
+                        operation="diagram_generation",
+                        tool="diagram",
+                        question_index=next_plan.get("question_index"),
+                    ),
                 ),
-            ),
-        )
-        duration = time.perf_counter() - start_time
-        record_llm_call(
-            model=model_name,
-            tool="diagram_generation",
-            status="success",
-            duration=duration,
-        )
-    except Exception:
-        duration = time.perf_counter() - start_time
-        record_llm_call(
-            model=model_name,
-            tool="diagram_generation",
-            status="error",
-            duration=duration,
-        )
-        raise
+            )
+            duration = time.perf_counter() - start_time
+            record_llm_call(
+                model=model_name,
+                tool="diagram_generation",
+                status="success",
+                duration=duration,
+            )
+            from app.core.llm_json import message_content_to_text
 
-    generated_data = _extract_json_from_llm_response(response.content)
+            raw = message_content_to_text(response) or response.content
+            generated_data = _extract_json_from_llm_response(raw)
+            break
+        except Exception as exc:
+            last_error = exc
+            duration = time.perf_counter() - start_time
+            record_llm_call(
+                model=model_name,
+                tool="diagram_generation",
+                status="error",
+                duration=duration,
+            )
+            if attempt == 0:
+                continue
+            raise
+
+    if generated_data is None:
+        raise last_error or ValueError("diagram generation produced no JSON")
     validated = _validate_generated_diagram(generated_data)
 
     _logger.info(

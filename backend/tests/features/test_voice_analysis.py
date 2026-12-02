@@ -63,6 +63,7 @@ def _cards_db(cards: list) -> AsyncMock:
     """Return a mock db whose ``execute`` yields the given memory cards."""
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = cards
+    mock_result.fetchall.return_value = []
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(return_value=mock_result)
     mock_db.add = MagicMock()
@@ -151,6 +152,9 @@ async def test_analyze_identifies_weakest_dimension():
         result = await analyze_voice_session("session-x", 0)
 
     assert result["weakest_dimension"] == "digital_ai"
+    added = mock_db.add.call_args[0][0]
+    assert added.digital_ai is None
+    assert added.thinking == 10
 
 
 # ---------------------------------------------------------------------------

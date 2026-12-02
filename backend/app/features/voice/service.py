@@ -74,6 +74,7 @@ async def _transcribe_chunk(
     *,
     voice_session_id: int | None = None,
     session_id: str | None = None,
+    filename: str = "audio.webm",
 ) -> tuple[str, float]:
     """Transcribe a single audio chunk via the core STT gateway."""
     result = await atranscribe_audio(
@@ -84,6 +85,7 @@ async def _transcribe_chunk(
             operation="voice_stt",
             tool="voice",
         ),
+        filename=filename,
     )
     if result.text:
         logger.info(
@@ -171,6 +173,8 @@ async def start_voice_session(
 async def stream_audio_chunk(
     voice_session_id: int,
     audio_bytes: bytes,
+    *,
+    filename: str = "audio.webm",
 ) -> VoiceTranscriptChunk:
     """Transcribe an audio chunk, persist it, and return the transcript delta.
 
@@ -197,6 +201,7 @@ async def stream_audio_chunk(
         _logger,
         voice_session_id=voice_session_id,
         session_id=platform_session_id,
+        filename=filename,
     )
 
     async with async_session() as db:

@@ -19,10 +19,10 @@ const IDLE_MS = 120_000;
 const AUDIO_POLL_MS = 5_000;
 const INTEGRITY_POLL_MS = 30_000;
 const DEVTOOLS_THRESHOLD = 160;
-/** Camera VLM cadence ceiling (WP-4): default 1.5s, max 2s. */
-const CAMERA_POLL_MS = Math.min(
-  2000,
-  Number(process.env.NEXT_PUBLIC_PROCTORING_CAMERA_INTERVAL_MS ?? 1500),
+/** Camera VLM cadence floor — free-tier vision APIs cannot sustain 1–2s polls. */
+const CAMERA_POLL_MS = Math.max(
+  8000,
+  Number(process.env.NEXT_PUBLIC_PROCTORING_CAMERA_INTERVAL_MS ?? 10000),
 );
 
 export interface UseProctoringOptions {
@@ -44,13 +44,15 @@ function isEnabled(
 
 function captureVideoFrame(video: HTMLVideoElement): string | null {
   if (video.videoWidth === 0 || video.videoHeight === 0) return null;
+  const maxWidth = 320;
+  const scale = Math.min(1, maxWidth / video.videoWidth);
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.drawImage(video, 0, 0);
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.45);
   return dataUrl.split(",")[1] ?? null;
 }
 
@@ -312,7 +314,7 @@ export function useProctoring({
         setState((prev) => ({ ...prev, cameraReady: true }));
 
         const policyPollMs = policy.camera_poll_interval_seconds * 1000;
-        const pollMs = Math.min(CAMERA_POLL_MS, policyPollMs);
+        const pollMs = Math.max(CAMERA_POLL_MS, policyPollMs);
         cameraTimer = window.setInterval(() => {
           if (isAnalyzingCameraRef.current) return;
 
@@ -325,17 +327,9 @@ export function useProctoring({
           void analyzeCameraFrame({
             session_id: sessionId,
             frame_b64: frame,
-            reference_image_b64: referenceImageB64,
             client_timestamp: new Date().toISOString(),
           })
             .then((result) => {
-              const lookAwayViolation = result.violations.find(
-                (violation) => violation.event_type === "looking_away",
-              );
-              const isLookingAway =
-                Boolean(lookAwayViolation) ||
-                (result.face_visible && !result.looking_at_screen);
-
               if (!result.compliant) {
                 setState((prev) => ({
                   ...prev,
@@ -343,11 +337,8 @@ export function useProctoring({
                     prev.violationCount + result.events_recorded.length,
                   lastViolation:
                     result.violations[0]?.event_type ?? prev.lastViolation,
-                  lookingAway: isLookingAway,
-                  cameraAlert: isLookingAway
-                    ? (lookAwayViolation?.description ??
-                      "Please face the screen")
-                    : null,
+                  lookingAway: false,
+                  cameraAlert: null,
                 }));
                 for (const violation of result.violations) {
                   onViolation?.(violation.event_type);

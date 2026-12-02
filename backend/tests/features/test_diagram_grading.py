@@ -5,6 +5,7 @@ import pytest
 
 from app.features.diagram.evaluation import evaluate_diagram_answer
 from app.features.diagram.models import DiagramQuestion, DiagramResponse, DiagramSkillDimension
+from app.sessions.models import SkillDimensionScore
 
 
 def _db(response, question):
@@ -70,3 +71,33 @@ async def test_evaluate_failed_below_threshold():
     with patch("app.features.diagram.evaluation.run_memory_agent", new=memory):
         await evaluate_diagram_answer("s1", 0, 1, _db(response, question))
     assert memory.await_args.kwargs["passed"] is False
+
+
+@pytest.mark.asyncio
+async def test_evaluate_persists_targeted_dimension_score():
+    response = DiagramResponse(
+        id=1, question_id=10, session_id="s1", answer_text="LB", score=0.8
+    )
+    question = DiagramQuestion(
+        id=10,
+        svg_content="<svg>[?]</svg>",
+        prompt="Q?",
+        correct_label="Load Balancer",
+        rubric="r",
+        difficulty="easy",
+        dimension=DiagramSkillDimension.digital_ai,
+    )
+    db = _db(response, question)
+    memory = AsyncMock(return_value=(None, "summary"))
+    with patch("app.features.diagram.evaluation.run_memory_agent", new=memory):
+        await evaluate_diagram_answer("s1", 2, 1, db)
+    score_row = next(
+        call.args[0]
+        for call in db.add.call_args_list
+        if isinstance(call.args[0], SkillDimensionScore)
+    )
+    assert score_row.tool_type == "diagram"
+    assert score_row.question_index == 2
+    assert score_row.digital_ai == 8
+    assert score_row.thinking is None
+    assert score_row.soft is None

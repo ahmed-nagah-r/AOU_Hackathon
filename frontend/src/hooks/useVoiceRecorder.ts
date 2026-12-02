@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Lifecycle of a voice recording session. */
-export type VoiceRecorderState = "idle" | "recording" | "completed";
+export type VoiceRecorderState = "idle" | "recording" | "finalizing" | "completed";
 
-/** A real-time transcript delta pushed by the backend over the WebSocket. */
+/** Transcript pushed by the backend once the recording is transcribed. */
 interface TranscriptDeltaMessage {
   type: "transcript_delta";
   text: string;
@@ -34,7 +34,7 @@ interface UseVoiceRecorderOptions {
 interface UseVoiceRecorderResult {
   /** Current lifecycle state. */
   state: VoiceRecorderState;
-  /** Accumulated transcript text (live during recording, final when complete). */
+  /** Final transcript once the backend has transcribed the recording. */
   transcript: string;
   /** Seconds remaining before auto-stop. */
   remainingSeconds: number;
@@ -44,23 +44,28 @@ interface UseVoiceRecorderResult {
   error: string | null;
   /** Begin capturing microphone audio and streaming it to the backend. */
   start: () => Promise<void>;
-  /** Stop capture, finalize the session, and transition to "completed". */
+  /** Stop capture and wait for the backend transcript. */
   stop: () => void;
 }
 
-/** Interval, in ms, at which MediaRecorder emits an audio chunk to stream. */
-const CHUNK_TIMESLICE_MS = 250;
+/** Interval, in ms, at which MediaRecorder emits an audio slice to stream. */
+const CHUNK_TIMESLICE_MS = 1000;
+
+/** Upper bound on waiting for the server transcript after stopping. */
+const FINALIZE_TIMEOUT_MS = 45_000;
+
+/** Empty recordings allowed to be re-recorded before submitting anyway. */
+const MAX_EMPTY_RETRIES = 1;
 
 /**
- * Encapsulates microphone capture, WebSocket audio streaming, live
- * transcription, and the interview countdown for a single voice session.
+ * Encapsulates microphone capture, WebSocket audio streaming, and the
+ * interview countdown for a single voice session.
  *
- * Audio is captured with the MediaRecorder API and streamed as binary frames
- * over a WebSocket to `${wsUrl}/${voiceSessionId}/stream`. Incoming
- * `transcript_delta` messages are appended to `transcript`; a `session_complete`
- * message (or a manual `stop`) finalizes the session, fires `onComplete`, and
- * moves to the `"completed"` state. An `AnalyserNode` is exposed so the UI can
- * draw a live waveform. The countdown auto-stops the interview at zero.
+ * MediaRecorder slices are streamed as binary frames to
+ * `${wsUrl}/${voiceSessionId}/stream`. The backend buffers them and transcribes
+ * the whole recording once the learner stops, then replies with
+ * `session_complete`; `onComplete` only fires after that so grading never reads
+ * an unfinished transcript. A silent recording can be re-recorded once.
  *
  * All side effects are cleaned up on unmount.
  */
@@ -81,8 +86,11 @@ export function useVoiceRecorder({
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const finalizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const transcriptRef = useRef<string>("");
   const completedRef = useRef<boolean>(false);
+  const stoppingRef = useRef<boolean>(false);
+  const emptyAttemptsRef = useRef<number>(0);
 
   // Keep the latest onComplete without re-binding the streaming callbacks.
   const onCompleteRef = useRef(onComplete);
@@ -90,8 +98,8 @@ export function useVoiceRecorder({
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
-  /** Tear down media, socket, and timer resources. Safe to call repeatedly. */
-  const teardown = useCallback(() => {
+  /** Release microphone, audio graph, and countdown. Safe to call repeatedly. */
+  const releaseMedia = useCallback(() => {
     if (timerRef.current !== null) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -111,28 +119,83 @@ export function useVoiceRecorder({
     setAnalyser(null);
   }, []);
 
-  /** Finalize exactly once: tear down, persist transcript, fire onComplete. */
+  const closeSocket = useCallback(() => {
+    if (finalizeTimeoutRef.current !== null) {
+      clearTimeout(finalizeTimeoutRef.current);
+      finalizeTimeoutRef.current = null;
+    }
+    const socket = wsRef.current;
+    wsRef.current = null;
+    if (socket && socket.readyState <= WebSocket.OPEN) {
+      socket.onclose = null;
+      socket.close();
+    }
+  }, []);
+
+  /** Finalize exactly once with the server transcript (or retry if silent). */
   const finalize = useCallback(
     (finalTranscript: string) => {
       if (completedRef.current) {
         return;
       }
-      completedRef.current = true;
-      teardown();
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.close();
+      releaseMedia();
+      closeSocket();
+      stoppingRef.current = false;
+
+      const text = finalTranscript.trim();
+      if (!text && emptyAttemptsRef.current < MAX_EMPTY_RETRIES) {
+        emptyAttemptsRef.current += 1;
+        transcriptRef.current = "";
+        setTranscript("");
+        setRemainingSeconds(timeLimitSeconds);
+        setState("idle");
+        setError(
+          "We couldn't hear anything. Check that your microphone is on and record your answer again.",
+        );
+        return;
       }
-      wsRef.current = null;
-      transcriptRef.current = finalTranscript;
-      setTranscript(finalTranscript);
+
+      completedRef.current = true;
+      transcriptRef.current = text;
+      setTranscript(text);
       setState("completed");
-      onCompleteRef.current(finalTranscript);
+      onCompleteRef.current(text);
     },
-    [teardown],
+    [closeSocket, releaseMedia, timeLimitSeconds],
   );
 
   const stop = useCallback(() => {
-    finalize(transcriptRef.current);
+    if (completedRef.current || stoppingRef.current) {
+      return;
+    }
+    stoppingRef.current = true;
+    setState("finalizing");
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+
+    const socket = wsRef.current;
+    const recorder = recorderRef.current;
+    const sendStop = () => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "stop" }));
+      } else {
+        finalize(transcriptRef.current);
+      }
+    };
+
+    if (recorder && recorder.state !== "inactive") {
+      // onstop fires after the final dataavailable, so no audio is lost.
+      recorder.onstop = sendStop;
+      recorder.stop();
+    } else {
+      sendStop();
+    }
+
+    finalizeTimeoutRef.current = setTimeout(() => {
+      finalize(transcriptRef.current);
+    }, FINALIZE_TIMEOUT_MS);
   }, [finalize]);
 
   // Latest stop() for use inside timer/getUserMedia callbacks.
@@ -142,11 +205,12 @@ export function useVoiceRecorder({
   }, [stop]);
 
   const start = useCallback(async () => {
-    if (state === "recording") {
+    if (state === "recording" || state === "finalizing") {
       return;
     }
     setError(null);
     completedRef.current = false;
+    stoppingRef.current = false;
     transcriptRef.current = "";
     setTranscript("");
     setRemainingSeconds(timeLimitSeconds);
@@ -164,7 +228,9 @@ export function useVoiceRecorder({
       source.connect(analyserNode);
       setAnalyser(analyserNode);
 
-      // Open the streaming socket and wire transcript handling.
+      const recorder = new MediaRecorder(stream);
+      recorderRef.current = recorder;
+
       const socket = new WebSocket(`${wsUrl}/${voiceSessionId}/stream`);
       socket.binaryType = "arraybuffer";
       wsRef.current = socket;
@@ -178,10 +244,8 @@ export function useVoiceRecorder({
         }
         if (message.type === "transcript_delta") {
           if (message.text) {
-            transcriptRef.current = transcriptRef.current
-              ? `${transcriptRef.current} ${message.text}`
-              : message.text;
-            setTranscript(transcriptRef.current);
+            transcriptRef.current = message.text;
+            setTranscript(message.text);
           }
         } else if (message.type === "session_complete") {
           finalize(message.final_transcript || transcriptRef.current);
@@ -192,44 +256,56 @@ export function useVoiceRecorder({
         setError("Connection error during streaming.");
       };
 
-      // Stream audio chunks as they are produced.
-      const recorder = new MediaRecorder(stream);
-      recorderRef.current = recorder;
+      socket.onclose = () => {
+        if (completedRef.current) {
+          return;
+        }
+        if (stoppingRef.current) {
+          finalize(transcriptRef.current);
+          return;
+        }
+        releaseMedia();
+        wsRef.current = null;
+        setState("idle");
+        setError("The recording connection closed unexpectedly. Please try again.");
+      };
+
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0 && socket.readyState === WebSocket.OPEN) {
           socket.send(event.data);
         }
       };
-      recorder.start(CHUNK_TIMESLICE_MS);
 
-      setState("recording");
+      // Start capturing only once the socket is open: the first slice carries
+      // the container header and must reach the server.
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: "start", mime: recorder.mimeType }));
+        recorder.start(CHUNK_TIMESLICE_MS);
+        setState("recording");
 
-      // Countdown; auto-stop at zero.
-      timerRef.current = setInterval(() => {
-        setRemainingSeconds((prev) => {
-          if (prev <= 1) {
-            stopRef.current();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+        timerRef.current = setInterval(() => {
+          setRemainingSeconds((prev) => {
+            if (prev <= 1) {
+              stopRef.current();
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+      };
     } catch {
-      teardown();
+      releaseMedia();
       setError("Microphone access was denied or is unavailable.");
     }
-  }, [state, timeLimitSeconds, wsUrl, voiceSessionId, finalize, teardown]);
+  }, [state, timeLimitSeconds, wsUrl, voiceSessionId, finalize, releaseMedia]);
 
   // Clean up if the component unmounts mid-recording.
   useEffect(() => {
     return () => {
-      teardown();
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.close();
-      }
-      wsRef.current = null;
+      releaseMedia();
+      closeSocket();
     };
-  }, [teardown]);
+  }, [closeSocket, releaseMedia]);
 
   return { state, transcript, remainingSeconds, analyser, error, start, stop };
 }

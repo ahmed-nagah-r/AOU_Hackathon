@@ -58,16 +58,33 @@ def extract_llm_text(content: str | list[object]) -> str:
 def extract_json(content: str) -> str:
     """Extract a JSON object substring from model output."""
     start = content.find("{")
-    end = content.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        return content[start : end + 1]
-    return content
+    if start == -1:
+        return content
+    decoder = json.JSONDecoder()
+    try:
+        _, end = decoder.raw_decode(content[start:])
+        return content[start : start + end]
+    except json.JSONDecodeError:
+        end = content.rfind("}")
+        if end > start:
+            return content[start : end + 1]
+        return content
 
 
 def prefers_raw_json_model(model: str | None = None) -> bool:
     """Return True when structured output should be skipped for this model."""
     name = (model or get_settings().LITELLM_MODEL).lower()
-    return "kimi" in name or "k2." in name or "k2-" in name
+    return any(
+        token in name
+        for token in (
+            "kimi",
+            "k2.",
+            "k2-",
+            "gpt-oss",
+            "groq/",
+            "qwen",
+        )
+    )
 
 
 def compact_json_schema(model_cls: type[BaseModel]) -> str:

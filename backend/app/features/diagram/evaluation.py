@@ -19,6 +19,8 @@ from app.features.diagram.models import (
     DiagramResponse,
     DiagramSkillDimension,
 )
+from app.sessions.models import SkillDimensionScore
+from app.shared.dimension_scoring import score_from_objective
 from app.shared.grading_persist import persist_grade_result, rubric_from_objective_score
 
 logger = get_logger(__name__)
@@ -77,6 +79,20 @@ async def evaluate_diagram_answer(
     )
 
     difficulty_for_memory = DIFFICULTY_MAP.get(question.difficulty or "easy", "beginner")
+
+    scores = score_from_objective(score or 0.0, dimension_value)
+    db.add(
+        SkillDimensionScore(
+            session_id=session_id,
+            question_index=question_index,
+            tool_type="diagram",
+            thinking=scores["thinking"],
+            soft=scores["soft"],
+            work=scores["work"],
+            digital_ai=scores["digital_ai"],
+            growth=scores["growth"],
+        )
+    )
 
     memory_card, memory_summary = await run_memory_agent(
         session_id=session_id,

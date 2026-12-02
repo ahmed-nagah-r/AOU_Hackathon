@@ -29,13 +29,27 @@ _ALL_DIMENSIONS: tuple[DimensionName, ...] = (
 )
 
 
+def _latest_row_per_tool(rows: list[SkillDimensionScore]) -> list[SkillDimensionScore]:
+    """Each tool writes a cumulative snapshot per answer; keep only the newest."""
+    latest: dict[str, SkillDimensionScore] = {}
+    for row in rows:
+        current = latest.get(row.tool_type)
+        if current is None or (row.question_index, row.id or 0) >= (
+            current.question_index,
+            current.id or 0,
+        ):
+            latest[row.tool_type] = row
+    return list(latest.values())
+
+
 def aggregate_dimension_scores(
     rows: list[SkillDimensionScore],
 ) -> dict[DimensionName, int | None]:
-    """Average non-null scores per dimension across all session rows."""
+    """Average each tool's latest cumulative scores per dimension."""
+    snapshots = _latest_row_per_tool(rows)
     aggregated: dict[DimensionName, int | None] = {}
     for dim in _ALL_DIMENSIONS:
-        values = [getattr(row, dim) for row in rows if getattr(row, dim) is not None]
+        values = [getattr(row, dim) for row in snapshots if getattr(row, dim) is not None]
         if not values:
             aggregated[dim] = None
         else:

@@ -19,7 +19,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib import import_module
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -136,8 +136,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await asyncio.to_thread(get_embedding_model)
     except Exception as exc:  # noqa: BLE001 - optional cold-start preload
         _logger.warning("embedding_model_preload_skipped", reason=str(exc))
+
+    from app.shared.pii_retention import run_pii_sweep_forever
+
+    pii_sweep = asyncio.create_task(run_pii_sweep_forever())
     _logger.info("app_startup_complete")
     yield
+    pii_sweep.cancel()
     _logger.info("app_shutdown_complete")
 
 
@@ -154,7 +159,15 @@ def create_app() -> FastAPI:
     configure_logging()
 
     settings = get_settings()
-    app = FastAPI(title="Masaar API", version="0.1.0", lifespan=lifespan)
+    docs_enabled = not settings.is_production
+    app = FastAPI(
+        title="Masaar API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -169,9 +182,17 @@ def create_app() -> FastAPI:
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+    @app.get("/health/live")
+    async def health_live() -> dict[str, str]:
+        """Liveness: the process is up and serving requests."""
+        return {"status": "ok"}
+
     @app.get("/health")
-    async def health() -> dict[str, str | bool | None]:
-        """Report service health, including database and Qdrant connectivity.
+    async def health(response: Response) -> dict[str, str | bool | None]:
+        """Readiness: database and Qdrant connectivity.
+
+        Returns 503 when the database is unreachable so load balancers and
+        Compose healthchecks stop routing traffic to this instance.
 
         Returns:
             A mapping with ``status``, ``db``, and ``qdrant``. ``qdrant`` is
@@ -183,6 +204,9 @@ def create_app() -> FastAPI:
             qdrant_ok: bool | None = None
         else:
             qdrant_ok = await check_qdrant_connection()
+        if not db_ok:
+            response.status_code = 503
+            return {"status": "degraded", "db": db_ok, "qdrant": qdrant_ok}
         return {"status": "ok", "db": db_ok, "qdrant": qdrant_ok}
 
     _discover_routers(app)

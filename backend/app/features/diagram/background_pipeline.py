@@ -9,6 +9,7 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.features.diagram.evaluation import evaluate_diagram_answer
 from app.features.diagram.llm_generation import generate_and_store_next_diagram
+from app.features.diagram.next_plan import build_diagram_next_plan
 from app.features.diagram.service import grade_answer, submit_response_record
 from app.features.diagram.session_blueprint import diagram_blueprint_context
 from app.features.diagram.session_cache import (
@@ -105,13 +106,17 @@ async def _run_post_answer_pipeline(
             )
             await db.commit()
 
+            next_plan = await build_diagram_next_plan(
+                db,
+                session_id=session_id,
+                next_index=next_index,
+                memory_summary="",
+                admin_config=blueprint,
+            )
             generated = await asyncio.wait_for(
                 generate_and_store_next_diagram(
                     db=db,
-                    next_plan={
-                        "next_question_index": next_index,
-                        "memory_summary": "",
-                    },
+                    next_plan=next_plan,
                     learner_profile=profile,
                     admin_config=blueprint,
                 ),

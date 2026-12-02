@@ -49,6 +49,7 @@ from app.sessions.time_enforcement import (
     load_blueprint_for_session,
 )
 from app.shared.cv_parser import extract_cv_context
+from app.shared.pii_retention import scrub_session_biometrics
 from app.shared.schemas.memory import DIMENSION_DESCRIPTIONS, DIMENSION_LABELS
 from app.shared.schemas.proctoring import ProctoringPolicyResponse
 from app.workers.email_tasks import schedule_post_completion_pipeline
@@ -62,6 +63,20 @@ router = APIRouter(
 )
 
 _SESSION_TTL_HOURS = 24
+
+
+_MAX_ID_CARD_BYTES = 8 * 1024 * 1024
+_MAX_CV_BYTES = 10 * 1024 * 1024
+
+
+async def _read_upload_limited(upload: UploadFile, limit: int, label: str) -> bytes:
+    data = await upload.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"{label} must be smaller than {limit // (1024 * 1024)} MB",
+        )
+    return data
 
 
 def _parse_profile(raw: str) -> dict:
@@ -219,12 +234,22 @@ async def sign_in(
             detail="Invalid learner_profile payload",
         ) from exc
 
+    if not profile.email or "@" not in profile.email:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A valid learner email is required to deliver the skill report",
+        )
+
+    id_card_bytes = await _read_upload_limited(
+        id_card_image, _MAX_ID_CARD_BYTES, "ID card image"
+    )
+
     cv_context: dict = {}
     if cv_file is not None:
         filename = (cv_file.filename or "").lower()
         is_pdf = cv_file.content_type == "application/pdf" or filename.endswith(".pdf")
         if is_pdf:
-            pdf_bytes = await cv_file.read()
+            pdf_bytes = await _read_upload_limited(cv_file, _MAX_CV_BYTES, "CV")
             cv_context = await extract_cv_context(pdf_bytes)
 
     profile_data = profile.model_dump()
@@ -232,7 +257,6 @@ async def sign_in(
         profile_data["cv_context"] = cv_context
     learner_profile_json = json.dumps(profile_data)
 
-    id_card_bytes = await id_card_image.read()
     id_card_b64 = base64.b64encode(id_card_bytes).decode()
 
     raw_token = generate_session_token()
@@ -366,6 +390,8 @@ async def complete_session(
     await proctoring_service.stop_proctoring_session(db, session.id)
     session.status = "completed"
     session.completed_at = datetime.now(timezone.utc)
+    # Identity was verified at start; the ID photo is not needed any more.
+    scrub_session_biometrics(session)
     await db.commit()
     await db.refresh(session)
 

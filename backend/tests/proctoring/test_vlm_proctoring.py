@@ -15,7 +15,6 @@ from app.proctoring import service
 from app.proctoring.identity import IdentityUnavailableError
 from app.proctoring.vlm_face import (
     CameraAnalysisResult,
-    CameraViolation,
     analyze_camera_frame,
     violations_from_analysis,
 )
@@ -62,7 +61,7 @@ def test_violations_from_face_absent_when_person_present_but_not_visible():
     assert any(v.event_type == "face_absent" for v in violations)
 
 
-def test_violations_from_looking_away():
+def test_violations_ignore_looking_away_noise():
     analysis = CameraAnalysisResult(
         face_visible=True,
         person_count=1,
@@ -73,8 +72,7 @@ def test_violations_from_looking_away():
         identity_matches_reference=True,
     )
     violations = violations_from_analysis(analysis, has_reference=True, match_threshold=0.7)
-    look_away = next(v for v in violations if v.event_type == "looking_away")
-    assert look_away.description == "Learner not facing the screen"
+    assert all(v.event_type != "looking_away" for v in violations)
 
 
 def test_violations_from_multiple_persons_and_mismatch():
@@ -94,7 +92,8 @@ def test_violations_from_multiple_persons_and_mismatch():
 
 
 @pytest.mark.asyncio
-async def test_analyze_camera_records_violations():
+async def test_analyze_camera_is_success_stub():
+    """Live frames are acknowledged without a VLM call (quota protection)."""
     session_id = ""
     try:
         async with async_session() as db:
@@ -103,7 +102,7 @@ async def test_analyze_camera_records_violations():
             db.add(
                 Assessment(
                     id=assessment_id,
-                    title="Camera VLM",
+                    title="Camera stub",
                     prompt="x",
                     blueprint_json="{}",
                     tool_config=json.dumps(
@@ -122,59 +121,19 @@ async def test_analyze_camera_records_violations():
             )
             await db.commit()
 
-        analysis = CameraAnalysisResult(
-            face_visible=False,
-            person_count=0,
-            face_count=0,
-            camera_obstructed=True,
-            looking_at_screen=False,
-            identity_match_score=None,
-            identity_matches_reference=None,
-        )
-        violations = [
-            CameraViolation(
-                event_type="face_absent",
-                severity="high",
-                description="No face visible in camera frame",
-            ),
-            CameraViolation(
-                event_type="camera_obstructed",
-                severity="high",
-                description="Camera appears covered or unusable",
-            ),
-        ]
-
-        with (
-            patch(
-                "app.proctoring.service.get_proctoring_settings"
-            ) as mock_settings,
-            patch(
-                "app.proctoring.service.analyze_camera_frame",
-                new_callable=AsyncMock,
-                return_value=(analysis, violations),
-            ),
-        ):
-            mock_settings.return_value.vlm_configured = True
-            mock_settings.return_value.FACE_MATCH_THRESHOLD = 0.7
-
-            async with async_session() as db:
-                response = await service.analyze_camera(
-                    db,
-                    CameraAnalyzeRequest(
-                        session_id=session_id,
-                        frame_b64="aGVsbG8=",
-                    ),
-                )
-                await db.commit()
-
-        assert response.compliant is False
-        assert response.face_visible is False
-        assert len(response.violations) == 2
-        assert len(response.events_recorded) == 2
-
         async with async_session() as db:
-            summary = await service.get_session_integrity(db, session_id)
-            assert summary.high_severity_count == 2
+            response = await service.analyze_camera(
+                db,
+                CameraAnalyzeRequest(
+                    session_id=session_id,
+                    frame_b64="aGVsbG8=",
+                ),
+            )
+
+        assert response.compliant is True
+        assert response.face_visible is True
+        assert response.violations == []
+        assert response.events_recorded == []
     finally:
         await engine.dispose()
 

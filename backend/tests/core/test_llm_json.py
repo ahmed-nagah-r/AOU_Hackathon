@@ -43,7 +43,7 @@ def test_parse_llm_json_from_block_content():
 
 def test_prefers_raw_json_model_for_reasoning_ids():
     assert prefers_raw_json_model("provider/some-k2-instruct") is True
-    assert prefers_raw_json_model("groq/openai/gpt-oss-120b") is False
+    assert prefers_raw_json_model("groq/openai/gpt-oss-120b") is True
     assert prefers_raw_json_model("gpt-4o") is False
 
 

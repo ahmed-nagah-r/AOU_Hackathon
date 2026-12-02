@@ -43,9 +43,12 @@ from app.features.code.schemas import (
     TestCaseDTO,
     TestCaseRead,
 )
+from app.core.logging import get_logger
 from app.sessions.models import AssessmentSession, GradeResult
 from app.shared.schemas.memory import DimensionScore
 from app.workers.pipeline_dispatch import celery_pipelines_enabled
+
+_logger = get_logger(__name__)
 
 
 def _parse_learner_profile(raw: str | None) -> dict:
@@ -266,6 +269,12 @@ async def generate_challenge(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        _logger.exception("code_challenge_generation_unhandled")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Code challenge generation failed. Please retry.",
         ) from exc
 
     challenge = await create_challenge(

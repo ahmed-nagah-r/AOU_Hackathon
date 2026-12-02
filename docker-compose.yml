@@ -1,70 +1,75 @@
+# Production-shaped stack. Only nginx publishes ports; everything else stays on
+# the internal network. For hot reload and direct service ports, layer
+# docker-compose.dev.yml on top (see README).
 services:
   nginx:
     build: ./nginx
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      # Drop fullchain.pem + privkey.pem here to enable HTTPS.
+      - ./nginx/certs:/etc/nginx/certs:ro
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     restart: unless-stopped
 
   backend:
     build: ./backend
     env_file: .env
+    environment:
+      CELERY_PIPELINES: "true"
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       qdrant:
         condition: service_started
-    volumes:
-      - ./backend:/app
-    ports:
-      - "8000:8000"
     restart: unless-stopped
 
   worker:
-    profiles: ["worker"]
     build: ./backend
-    command: celery -A app.workers.celery_app worker --loglevel=info
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2
     env_file: .env
+    environment:
+      CELERY_PIPELINES: "true"
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
-    volumes:
-      - ./backend:/app
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME --timeout 10 >/dev/null 2>&1 || exit 1"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
-    environment:
-      # Browser must call localhost; backend:8000 only works inside Docker network.
-      NEXT_PUBLIC_API_BASE_URL: ""
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-      BACKEND_URL: http://backend:8000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - backend
+    build:
+      context: ./frontend
+      target: runner
+      args:
+        # Empty = same-origin through nginx. Set to https://api.example.com only
+        # when the API lives on a different origin.
+        NEXT_PUBLIC_API_URL: ""
     restart: unless-stopped
 
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: masaar
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ${POSTGRES_DB:-masaar}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      # Host 5433 avoids clashing with a local Postgres already on 5432.
-      # Containers still reach this service at db:5432 on the Compose network.
-      - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -72,19 +77,24 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    # AOF keeps queued Celery jobs across restarts.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
 
   qdrant:
     image: qdrant/qdrant:v1.14.1
-    ports:
-      - "6333:6333"
-      - "6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
 
 volumes:
   pgdata:
+  redisdata:
   qdrant_data:

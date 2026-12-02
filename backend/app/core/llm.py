@@ -73,7 +73,7 @@ def get_llm(model: str | None = None) -> ChatLiteLLM:
     """Construct a configured :class:`ChatLiteLLM` instance.
 
     The returned model is tuned for grading/assessment work: low temperature,
-    streaming enabled, and bounded internal retries.
+    streaming off, bounded internal retries, and optional LiteLLM fallbacks.
 
     Args:
         model: Optional model identifier. When ``None``, the default
@@ -83,14 +83,28 @@ def get_llm(model: str | None = None) -> ChatLiteLLM:
         A ready-to-use :class:`ChatLiteLLM` instance.
     """
     settings = get_settings()
+    resolved = model or settings.LITELLM_MODEL
+    extra: dict[str, object] = {}
+    fallbacks = [
+        {"model": name}
+        for name in settings.fallback_models_list
+        if name != resolved
+    ]
+    if fallbacks:
+        extra["fallbacks"] = fallbacks
+    # Reasoning models (e.g. gpt-oss) spend completion budget on hidden
+    # thinking; keep max_tokens high so the final JSON/answer still fits.
+    # Disable streaming so ainvoke returns a complete message.content.
     return ChatLiteLLM(
-        model=model or settings.LITELLM_MODEL,
+        model=resolved,
         temperature=_ASSESSMENT_TEMPERATURE,
-        streaming=True,
+        streaming=False,
+        max_tokens=8192,
         max_retries=_MAX_RETRIES,
         # VERIFY: api_key / api_base kwarg names on langchain-litellm 0.6.6.
         api_key=settings.LITELLM_API_KEY.get_secret_value(),
         api_base=settings.LITELLM_BASE_URL or None,
+        **extra,
     )
 
 

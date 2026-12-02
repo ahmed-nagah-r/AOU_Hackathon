@@ -304,10 +304,15 @@ async def submit_adaptive_mcq_answer(
     is_complete = loop_result["is_complete"]
     next_question: MCQNextQuestion | None = None
     if not is_complete:
-        next_plan = {
-            "next_question_index": payload.question_index + 1,
-            "memory_summary": loop_result.get("memory_summary", ""),
-        }
+        from app.features.mcq.next_plan import build_mcq_next_plan
+
+        next_plan = await build_mcq_next_plan(
+            db,
+            session_id=session_id,
+            next_index=payload.question_index + 1,
+            memory_summary=loop_result.get("memory_summary", ""),
+            admin_config=blueprint,
+        )
         try:
             generated = await generate_and_store_next_mcq(
                 db=db,

@@ -44,7 +44,7 @@ cd adaptive-assessment-internship-round-1
 cp .env.example .env
 # Fill in API keys: LITELLM_API_KEY (Groq), optional E2B_API_KEY, etc.
 
-# Start all services with hot reload
+# Start all services with hot reload (dev ports + source mounts)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
@@ -52,6 +52,12 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 - **Backend API:** http://localhost:8000
 - **API Docs:** http://localhost:8000/docs
 - **Health Check:** http://localhost:8000/health
+
+Production-shaped stack (nginx on 80/443 only, worker always on, no source mounts):
+
+```bash
+docker compose up -d --build
+```
 
 ### Commands
 
@@ -74,8 +80,8 @@ docker compose logs backend -f
 # Rebuild after dependency changes
 docker compose build
 
-# Run Celery worker (separate profile)
-docker compose --profile worker up
+# Production Compose already starts the Celery worker
+docker compose logs worker -f
 ```
 
 ---
@@ -170,16 +176,19 @@ Copy `.env.example` to `.env` and fill in values. **Never commit a real `.env` f
 | `LITELLM_API_KEY` | Groq API key (or any LiteLLM-compatible key) |
 | `LITELLM_BASE_URL` | Leave empty for native `groq/*` routing |
 | `LITELLM_MODEL` | Default text model (e.g. `groq/openai/gpt-oss-120b`) |
-| `LITELLM_VISION_MODEL` | Vision model for proctoring (e.g. `groq/qwen/qwen3.8-27b`) |
+| `LITELLM_VISION_MODEL` | Vision model for diagrams / identity (e.g. `groq/qwen/qwen3.8-27b`) |
+| `LITELLM_FALLBACK_MODELS` | Comma-separated models used when the primary is rate-limited |
 | `TRANSCRIPTION_MODEL` | Speech-to-text model (e.g. `groq/whisper-large-v3`) |
 | `QDRANT_URL` | Vector store URL (optional; empty disables memory search) |
 | `QDRANT_API_KEY` | Vector store API key |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse observability (dummy values boot the app) |
-| `E2B_API_KEY` | Code sandbox API key (empty → local subprocess in development) |
+| `E2B_API_KEY` | Code sandbox API key (required in production; local subprocess in development) |
 | `RESEND_API_KEY` | Email delivery for PDF reports |
 | `ADMIN_USERNAME` | Admin panel login |
-| `ADMIN_PASSWORD` | Admin panel login |
-| `CELERY_PIPELINES` | Enable async post-answer pipelines |
+| `ADMIN_PASSWORD` | Admin panel login (must be strong when `ENVIRONMENT=production`) |
+| `CELERY_PIPELINES` | Enable async post-answer pipelines (`true` in production Compose) |
+| `PUBLIC_BASE_URL` | Public site URL used in report emails |
+| `PII_RETENTION_DAYS` | Days before names/emails/CVs/transcripts are erased |
 
 ---
 
@@ -187,12 +196,11 @@ Copy `.env.example` to `.env` and fill in values. **Never commit a real `.env` f
 
 The platform includes real-time proctoring with:
 
-- **Identity verification** via national ID card image + live selfie (VLM / HuggingFace ArcFace / Azure)
-- **Camera analysis** — VLM-driven frame analysis for violations
-- **Audio analysis** — microphone signal metrics
-- **Event batching** — frontend sends integrity events in batches
+- **Identity verification** via national ID card image + live selfie (HuggingFace ArcFace by default, or VLM)
+- **Integrity events** — tab-switch / absence / audio signals batched from the frontend
 - **Severity scoring** — configurable thresholds per check type
 - **Session flagging** — automatic when severity exceeds threshold
+- **PII** — ID photos erased at completion; remaining personal data swept after `PII_RETENTION_DAYS`
 
 ---
 

@@ -100,6 +100,11 @@ async def acompletion_vision_json(
                 error=str(exc),
                 attempt=attempt + 1,
             )
+            # Rate limits only worsen if we retry immediately.
+            err_name = type(exc).__name__.lower()
+            err_text = str(exc).lower()
+            if "ratelimit" in err_name or "rate_limit" in err_text or "rate limit" in err_text:
+                break
             if attempt + 1 < _VISION_PROVIDER_MAX_RETRIES:
                 await asyncio.sleep(_VISION_RETRY_BACKOFF_SECONDS * (attempt + 1))
 

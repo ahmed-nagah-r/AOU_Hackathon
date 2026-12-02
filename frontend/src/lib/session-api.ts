@@ -8,6 +8,7 @@ function apiUrl(path: string): string {
 
 export interface LearnerProfile {
   name?: string;
+  email?: string;
   role?: string;
   level?: string;
   target_skills?: string[];

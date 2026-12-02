@@ -26,6 +26,17 @@ _ALLOWED_ENVIRONMENTS: Final[frozenset[str]] = frozenset(
 #: Required SQLAlchemy async URL scheme for the primary database.
 _REQUIRED_DB_PREFIX: Final[str] = "postgresql+asyncpg://"
 
+_MIN_SECRET_KEY_LENGTH: Final[int] = 32
+_MIN_ADMIN_PASSWORD_LENGTH: Final[int] = 12
+_WEAK_PASSWORDS: Final[frozenset[str]] = frozenset(
+    {"admin", "password", "changeme", "change-me", "123456", "12345678", "masaar"}
+)
+
+
+def _looks_like_placeholder(value: str) -> bool:
+    lowered = value.lower()
+    return any(marker in lowered for marker in ("change-me", "changeme", "not-for-production"))
+
 
 class Settings(BaseSettings):
     """Strongly typed, validated application settings.
@@ -79,6 +90,9 @@ class Settings(BaseSettings):
     LITELLM_BASE_URL: str = ""
     LITELLM_MODEL: str = "groq/openai/gpt-oss-120b"
     LITELLM_VISION_MODEL: str = "groq/qwen/qwen3.8-27b"
+    #: Comma-separated models tried in order when the primary model is rate
+    #: limited or unavailable (same API key/base URL).
+    LITELLM_FALLBACK_MODELS: str = ""
 
     # ── Speech-to-text ────────────────────────────────────────────────────────
     TRANSCRIPTION_MODEL: str = "groq/whisper-large-v3"
@@ -108,6 +122,14 @@ class Settings(BaseSettings):
 
     # ── HTTP ──────────────────────────────────────────────────────────────────
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001"
+    #: Public URL learners and admins open (used for links in emails).
+    PUBLIC_BASE_URL: str = "http://localhost"
+
+    # ── Data retention ────────────────────────────────────────────────────────
+    #: Days after completion before CVs, transcripts, emails and names are
+    #: erased. ID-card images and face captures are erased at completion.
+    PII_RETENTION_DAYS: int = 30
+    PII_SWEEP_INTERVAL_HOURS: int = 6
 
     # ── Workers ───────────────────────────────────────────────────────────────
     CELERY_PIPELINES: bool = False
@@ -163,11 +185,50 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def _validate_production_sandbox(self) -> "Settings":
-        """Require E2B credentials in production so sandbox runs fail fast."""
-        if self.is_production and not self.E2B_API_KEY.get_secret_value().strip():
+    def _validate_production(self) -> "Settings":
+        """Refuse to boot production with demo credentials or unsafe settings."""
+        if not self.is_production:
+            return self
+
+        problems: list[str] = []
+        if not self.E2B_API_KEY.get_secret_value().strip():
+            problems.append("E2B_API_KEY must be set (code runs in the E2B sandbox).")
+        if not self.LITELLM_API_KEY.get_secret_value().strip():
+            problems.append("LITELLM_API_KEY must be set.")
+
+        secret_key = self.SECRET_KEY.get_secret_value()
+        if len(secret_key) < _MIN_SECRET_KEY_LENGTH or _looks_like_placeholder(secret_key):
+            problems.append(
+                f"SECRET_KEY must be a random value of at least {_MIN_SECRET_KEY_LENGTH} "
+                "characters (e.g. `openssl rand -hex 32`)."
+            )
+
+        admin_password = self.ADMIN_PASSWORD.get_secret_value()
+        if (
+            len(admin_password) < _MIN_ADMIN_PASSWORD_LENGTH
+            or admin_password.lower() in _WEAK_PASSWORDS
+            or admin_password.lower() == self.ADMIN_USERNAME.lower()
+        ):
+            problems.append(
+                f"ADMIN_PASSWORD must be at least {_MIN_ADMIN_PASSWORD_LENGTH} characters "
+                "and not a default/guessable value."
+            )
+
+        if ":password@" in self.DATABASE_URL or ":postgres@" in self.DATABASE_URL:
+            problems.append("DATABASE_URL uses a default database password.")
+
+        origins = self.cors_origins_list
+        if not origins or "*" in origins:
+            problems.append("CORS_ORIGINS must list explicit origins (no '*').")
+
+        if not self.CELERY_PIPELINES:
+            problems.append(
+                "CELERY_PIPELINES must be true so grading/report/email jobs survive restarts."
+            )
+
+        if problems:
             raise ValueError(
-                "E2B_API_KEY must be set when ENVIRONMENT is production."
+                "Unsafe production configuration:\n- " + "\n- ".join(problems)
             )
         return self
 
@@ -193,6 +254,15 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         """Parsed CORS allow-list from comma-separated ``CORS_ORIGINS``."""
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def fallback_models_list(self) -> list[str]:
+        """Parsed LLM fallback models from ``LITELLM_FALLBACK_MODELS``."""
+        return [
+            model.strip()
+            for model in self.LITELLM_FALLBACK_MODELS.split(",")
+            if model.strip()
+        ]
 
 
 @lru_cache

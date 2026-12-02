@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 import uuid
 from typing import Any
 
@@ -25,9 +26,12 @@ from app.admin.schemas import (
 from app.agent.nodes.blueprint import run_planner
 from app.config import get_settings
 from app.core.deps import RateLimitedRoute, get_current_admin, get_db
+from app.core.logging import get_logger
 from app.core.security import create_access_token, credentials_exception
 from app.shared.schemas.proctoring import SessionIntegritySnapshot
 from app.sessions.models import AssessmentSession
+
+_logger = get_logger(__name__)
 
 router = APIRouter(tags=["admin"], route_class=RateLimitedRoute)
 
@@ -66,10 +70,15 @@ async def admin_login(
     payload: AdminLoginRequest,
 ) -> TokenResponse:
     settings = get_settings()
-    if (
-        payload.username != settings.ADMIN_USERNAME
-        or payload.password != settings.ADMIN_PASSWORD.get_secret_value()
-    ):
+    username_ok = secrets.compare_digest(
+        payload.username.encode(), settings.ADMIN_USERNAME.encode()
+    )
+    password_ok = secrets.compare_digest(
+        payload.password.encode(),
+        settings.ADMIN_PASSWORD.get_secret_value().encode(),
+    )
+    if not (username_ok and password_ok):
+        _logger.warning("admin_login_failed")
         raise credentials_exception()
     token = create_access_token({"sub": payload.username, "role": "admin"})
     return TokenResponse(access_token=token)
@@ -425,3 +434,26 @@ async def approve_judge_review(
         narrative=review.narrative,
         grade_result_count=review.grade_result_count,
     )
+
+
+@router.delete(
+    "/api/v1/admin/sessions/{session_id}/personal-data",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def erase_session_personal_data_endpoint(
+    request: Request,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+    _admin: dict[str, Any] = Depends(get_current_admin),
+) -> None:
+    """Erase a learner's identifying data on request (scores are kept)."""
+    from app.shared.pii_retention import erase_session_personal_data
+
+    session = await db.get(AssessmentSession, session_id)
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Session not found",
+        )
+    await erase_session_personal_data(db, session)
+    await db.commit()

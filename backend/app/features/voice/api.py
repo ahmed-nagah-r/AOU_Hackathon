@@ -6,14 +6,14 @@ session with its assembled final transcript. The router is named ``router`` so
 the application factory's auto-discovery registers it (with no extra prefix, so
 ``prefix="/voice"`` is the full path).
 
-The streaming endpoint accepts binary audio frames, transcribes each via
-Azure Whisper through the LiteLLM proxy, persists it, and echoes a
-``transcript_delta`` message back to the client. The interview ends on client
-disconnect or when the session's time limit elapses, at which point the final
-transcript is assembled and saved.
+The streaming endpoint buffers binary audio frames and transcribes the whole
+recording once (Whisper via LiteLLM) when the learner stops, the client
+disconnects, or the session's time limit elapses. The final transcript is then
+assembled, saved, and sent back as ``session_complete``.
 """
 
 import asyncio
+import json
 from typing import Dict, List
 
 from fastapi import (
@@ -52,6 +52,32 @@ from app.features.voice.service import (
 _logger = get_logger(__name__)
 
 router = APIRouter(prefix="/voice", tags=["voice"])
+
+#: Whisper upload ceiling on Groq is 25 MB; stay safely below it.
+_MAX_AUDIO_BYTES = 20 * 1024 * 1024
+
+_MIME_EXTENSIONS: dict[str, str] = {
+    "audio/webm": "webm",
+    "audio/ogg": "ogg",
+    "audio/mp4": "mp4",
+    "audio/mpeg": "mp3",
+    "audio/wav": "wav",
+}
+
+
+def _parse_control_message(text: str | None) -> dict:
+    if not text:
+        return {}
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _filename_for_mime(mime: object) -> str:
+    base = str(mime or "").split(";")[0].strip().lower()
+    return f"audio.{_MIME_EXTENSIONS.get(base, 'webm')}"
 
 
 @router.get("/health")
@@ -97,17 +123,19 @@ async def stream_voice_audio(
     websocket: WebSocket,
     voice_session_id: int,
 ) -> None:
-    """Stream binary audio for real-time transcription over a WebSocket.
+    """Receive streamed audio and transcribe it once the answer is finished.
 
-    On connect the session is marked active. Each received binary frame is
-    transcribed and persisted, and a ``transcript_delta`` JSON message is sent
-    back. The loop ends when the client disconnects or the session's time limit
-    elapses, after which the final transcript is assembled, saved, and (when the
-    socket is still open) sent as a ``session_complete`` message.
+    MediaRecorder timeslices are fragments of one container: only the first
+    carries the WebM/MP4 header, so they cannot be transcribed one by one.
+    Binary frames are buffered and transcribed as a single recording when the
+    client sends ``{"type": "stop"}``, disconnects, or the time limit elapses.
+    The client may send ``{"type": "start", "mime": "<mime type>"}`` first so
+    the right container extension is used.
 
-    Message sent to client per chunk::
+    Messages sent to the client once the recording is finalized::
 
-        {"type": "transcript_delta", "text": "...", "is_final": bool}
+        {"type": "transcript_delta", "text": "...", "is_final": true}
+        {"type": "session_complete", "final_transcript": "..."}
 
     Args:
         websocket: The accepted client WebSocket connection.
@@ -147,6 +175,10 @@ async def stream_voice_audio(
         time_limit_seconds=time_limit,
     )
 
+    audio_buffer = bytearray()
+    filename = "audio.webm"
+    client_connected = True
+
     try:
         while True:
             remaining = deadline - loop.time()
@@ -158,8 +190,8 @@ async def stream_voice_audio(
                 break
 
             try:
-                audio_bytes = await asyncio.wait_for(
-                    websocket.receive_bytes(), timeout=remaining
+                message = await asyncio.wait_for(
+                    websocket.receive(), timeout=remaining
                 )
             except asyncio.TimeoutError:
                 _logger.info(
@@ -168,23 +200,57 @@ async def stream_voice_audio(
                 )
                 break
 
-            chunk = await stream_audio_chunk(voice_session_id, audio_bytes)
-            await websocket.send_json(
-                {
-                    "type": "transcript_delta",
-                    "text": chunk.transcript_text,
-                    "is_final": chunk.is_final,
-                }
-            )
+            if message.get("type") == "websocket.disconnect":
+                client_connected = False
+                _logger.info(
+                    "voice_stream_disconnected", voice_session_id=voice_session_id
+                )
+                break
+
+            audio_bytes = message.get("bytes")
+            if audio_bytes:
+                if len(audio_buffer) + len(audio_bytes) > _MAX_AUDIO_BYTES:
+                    _logger.warning(
+                        "voice_stream_audio_too_large",
+                        voice_session_id=voice_session_id,
+                        bytes=len(audio_buffer),
+                    )
+                    break
+                audio_buffer.extend(audio_bytes)
+                continue
+
+            control = _parse_control_message(message.get("text"))
+            if control.get("type") == "start":
+                filename = _filename_for_mime(control.get("mime"))
+            elif control.get("type") == "stop":
+                break
     except WebSocketDisconnect:
+        client_connected = False
         _logger.info(
             "voice_stream_disconnected", voice_session_id=voice_session_id
         )
+
+    final_text = ""
+    if audio_buffer:
+        chunk = await stream_audio_chunk(
+            voice_session_id, bytes(audio_buffer), filename=filename
+        )
+        final_text = chunk.transcript_text
+        if client_connected:
+            try:
+                await websocket.send_json(
+                    {"type": "transcript_delta", "text": final_text, "is_final": True}
+                )
+            except (WebSocketDisconnect, RuntimeError):
+                client_connected = False
 
     # Finalize the session regardless of how the stream ended.
     async with async_session() as db:
         final_transcript = await end_voice_session(db, voice_session_id)
         await db.commit()
+
+    if not client_connected:
+        return
 
     try:
         await websocket.send_json(

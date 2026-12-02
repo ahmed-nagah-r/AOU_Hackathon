@@ -16,13 +16,10 @@ import {
   useVoiceDriver,
 } from "@/features/voice/useVoiceDriver";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+import { getWsBase } from "@/lib/ws";
+
 const DEFAULT_VOICE_QUESTION =
   "Tell me about a recent technical challenge you faced and how you solved it.";
-
-function getWsBase(): string {
-  return API_BASE.replace(/^https/, "wss").replace(/^http/, "ws");
-}
 
 interface ChatVoiceMessageProps {
   message: ToolQuestionMessage;

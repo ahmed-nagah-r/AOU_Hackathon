@@ -15,6 +15,7 @@ from app.core.database import async_session
 from app.core.logging import get_logger
 from app.features.voice.models import VoiceSession
 from app.sessions.models import MemoryCard, SkillDimensionScore
+from app.shared.dimension_scoring import scores_from_stats
 
 logger = get_logger(__name__)
 
@@ -110,7 +111,8 @@ async def analyze_voice_session(
                 "rate": rate,
             }
 
-        # 5. Weakest and strongest, considering only active dimensions.
+        # 5. Weakest and strongest. Unassessed dimensions (rate 0) stay in the
+        # pool so the next question can cover them; they are *not* scored below.
         active = {d: s for d, s in dimension_stats.items() if s["total"] > 0}
         weakest = min(active, key=lambda d: active[d]["rate"]) if active else None
         strongest = max(active, key=lambda d: active[d]["rate"]) if active else None
@@ -128,21 +130,17 @@ async def analyze_voice_session(
         follow_up_depth = "deep" if mastery_level == "high" else "simple"
 
         # 7. Persist a SkillDimensionScore row (whole integers 1–10, or None).
-        def rate_to_score(dim: str) -> int | None:
-            if dimension_stats[dim]["total"] == 0:
-                return None
-            raw = round(dimension_stats[dim]["rate"] * 10)
-            return max(1, min(10, raw if raw > 0 else 1))
-
+        # False signal keys are "not assessed", not a 1/10 score.
+        scores = scores_from_stats(dimension_stats)
         score_row = SkillDimensionScore(
             session_id=session_id,  # FK deferred until assessment_sessions table exists
             question_index=current_question_index,
             tool_type="voice",
-            thinking=rate_to_score("thinking"),
-            soft=rate_to_score("soft"),
-            work=rate_to_score("work"),
-            digital_ai=rate_to_score("digital_ai"),
-            growth=rate_to_score("growth"),
+            thinking=scores["thinking"],
+            soft=scores["soft"],
+            work=scores["work"],
+            digital_ai=scores["digital_ai"],
+            growth=scores["growth"],
         )
         db.add(score_row)
         await db.commit()
